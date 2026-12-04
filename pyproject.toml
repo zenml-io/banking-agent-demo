@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dispute-desk"
+version = "0.1.0"
+description = "Multi-agent card-dispute desk used as a test bed for comparing LLMs (base vs compressed) on a realistic, policy-bound workflow."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7,<3",
+    "pydantic-ai-slim[openai]>=2.66,<3",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+kitaru = ["kitaru[cli]>=0.28", "kitaru-pydantic-ai>=0.5"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
+
+[project.scripts]
+dispute-desk = "dispute_desk.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dispute_desk"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["kitaru_pydantic_ai.*", "kitaru.*"]
+ignore_missing_imports = true

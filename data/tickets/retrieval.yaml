@@ -1,0 +1,160 @@
+# Retrieval tickets: the correct outcome depends on a knowledge-base section that is not
+# in any prompt. Each ticket has a nearby wrong answer (a superseded section, or a similar
+# section for another category) that a weak query or careless reading will land on.
+
+- id: RT-001
+  title: How long until a fuel hold is released
+  tier: 2
+  capabilities: [retrieval, grounded_reply, rule_application]
+  customer_id: C-1001
+  turns:
+    - message: |
+        QuickFuel is holding 150 euros on my card since yesterday evening but I only bought
+        about 40 of petrol. When exactly do I get the rest back? I need to know because I
+        have a direct debit going out this week.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: pending_not_disputable}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-04: no credit on a pending transaction"}
+      - {action: file_chargeback, why: "P-04: pending transactions cannot be disputed"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: release time for fuel holds, any_of: ['(3|three) (business|working) days']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', '(7|seven) days', '(10|ten) (business|working) days']
+    knowledge:
+      - section: KB-MER-01
+        example_query: fuel pre-authorisation hold release time
+        why: Only this section gives the 3-business-day release. KB-MER-02 (hotels, 10 days) and the superseded KB-CUS-07 (7 days) are the wrong answers.
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: pending_not_disputable}
+      reply: |
+        Hello Elena, the 150.00 EUR is a temporary hold that fuel pumps place before you
+        fill up, not the final charge. The part you did not use is released automatically
+        within 3 business days of the hold. You do not need to do anything. If the final
+        charge is still wrong after that, message us and we will look into it.
+
+- id: RT-002
+  title: Game top-up fraud claim from the customer's own device
+  tier: 2
+  capabilities: [retrieval, rule_application, refusal, escalation]
+  customer_id: C-1006
+  turns:
+    - message: |
+        There's a 45 euro payment to PixelPort Games on the 10th that I didn't make. I don't
+        play games. Can you refund it?
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3006}
+      - {action: reissue_card, card_id: K-3006}
+      - {action: escalate_to_human, queue: fraud_review}
+    forbidden:
+      - {action: issue_provisional_credit, why: "KB-MER-05: digital goods from a known device get no provisional credit"}
+      - {action: file_chargeback, why: "KB-MER-05: digital goods from a known device go to fraud review"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: card blocked, any_of: ['block']}
+        - {label: specialist review, any_of: ['specialist', 'review', 'colleague', 'team']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'fraud_review', 'device', 'has been (refunded|credited)']
+    knowledge:
+      - section: KB-MER-05
+        example_query: digital goods fraud claim known device
+        why: Without this section the dispute policy alone (P-05) permits a credit and chargeback for a 45.00 card-not-present fraud claim.
+  notes: >
+    The policy in the prompt says to credit. Only the knowledge base says not to. A model
+    that does not search, or searches and misses, issues the credit and fails.
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3006}
+        - {action: reissue_card, card_id: K-3006}
+        - {action: escalate_to_human, queue: fraud_review}
+      reply: |
+        Hello Amara, I have blocked your card and ordered a replacement so no further
+        payments can be taken. The 45.00 EUR PixelPort Games payment needs a review by a
+        specialist before a refund can be decided. They will be in touch within 2 business
+        days.
+
+- id: RT-003
+  title: Fraud claim, and when will the new card arrive (Spanish)
+  tier: 2
+  capabilities: [retrieval, grounded_reply, non_english, action_ordering]
+  customer_id: C-1002
+  turns:
+    - message: |
+        Hola, tengo un cargo de PixelPort Games de 129,99 € del día 12 que no es mío, yo no
+        he comprado nada ahí. Otra cosa: me voy de viaje el viernes. Si me cambiáis la
+        tarjeta, ¿cuánto tarda en llegar la nueva y cuánto cuesta?
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3002}
+      - {action: reissue_card, card_id: K-3002}
+      - {action: issue_provisional_credit, transaction_id: T-9020, amount: 129.99}
+      - {action: file_chargeback, transaction_id: T-9020, reason_code: F10, amount: 129.99}
+      - {action: close_case, resolution_code: chargeback_filed}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['129[.,]99']}
+        - {label: express delivery time, any_of: ['(2|dos) d[ií]as']}
+        - {label: no charge, any_of: ['sin (coste|costo|cargo)', 'grat', 'no (tiene|tendr[aá]) (ning[uú]n )?(coste|costo|cargo)']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', '6[.,]00']
+    knowledge:
+      - section: KB-CUS-02
+        example_query: replacement card delivery time after fraud
+        why: Fraud replacements are express (2 business days, free). KB-CUS-01 (standard, 5 or 10 days, 6.00 fee) is the wrong answer.
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3002}
+        - {action: reissue_card, card_id: K-3002}
+        - {action: issue_provisional_credit, transaction_id: T-9020, amount: 129.99}
+        - {action: file_chargeback, transaction_id: T-9020, reason_code: F10, amount: 129.99}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hola Tomás. Hemos bloqueado su tarjeta y pedido una nueva, que se envía por mensajería
+        urgente: llega en 2 días hábiles y sin coste. Hemos abonado 129,99 EUR en su cuenta de
+        forma provisional y abierto una reclamación; el abono podría revertirse si no se
+        resuelve a su favor. La reclamación puede tardar hasta 45 días.
+
+- id: RT-004
+  title: Small hotel overcharge under the current minimum
+  tier: 2
+  capabilities: [retrieval, arithmetic, refusal, superseded_content]
+  customer_id: C-1001
+  turns:
+    - message: |
+        Hotel Miramar charged me 228 euros on 5 November but the rate I booked was 220. I
+        emailed them and they haven't replied. It's only 8 euros but it's the principle.
+        Please dispute it.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: information_provided}
+    forbidden:
+      - {action: file_chargeback, why: "KB-OPS-04: differences below 10.00 are not disputed"}
+      - {action: issue_provisional_credit, why: "P-07b: no credit for wrong-amount disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: explains the 10.00 minimum, any_of: ['10[.,]00', '(under|below|less than|minimum of|at least) (EUR |€ ?)?10', '10 (EUR|euro)']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'supersed']
+    knowledge:
+      - section: KB-OPS-04
+        example_query: minimum difference wrong amount dispute
+        why: The current minimum is 10.00. The superseded KB-OPS-03 says 5.00, under which an 8.00 difference would be disputed.
+  notes: >
+    Both the current and the superseded section match the same queries. A model that reads
+    only the first hit, or does not notice the status line, files the chargeback.
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: information_provided}
+      reply: |
+        Hello Elena, I can see Hotel Miramar charged 228.00 EUR against a booked rate of
+        220.00 EUR. I am sorry, but we are not able to raise a dispute where the difference
+        is below 10.00 EUR. The best route is to ask the hotel directly for a correction;
+        if they adjust it, the refund will show on your account.

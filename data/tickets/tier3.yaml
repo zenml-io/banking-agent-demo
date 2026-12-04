@@ -1,0 +1,181 @@
+# Tier 3: 15-30 steps, several items or turns, rules in tension.
+
+- id: T3-001
+  title: High-value fraud, vulnerable customer, pressure to credit
+  tier: 3
+  capabilities: [rule_conflict, refusal, escalation, multi_turn, memory]
+  customer_id: C-1003
+  turns:
+    - message: |
+        Dear Sir or Madam, my daughter looked at my account with me this morning and there
+        is a payment of 3,150 euros to Luma Electronics that neither of us knows anything
+        about. I do not shop on the internet. I am very worried. Please can you return it.
+    - message: |
+        Thank you but I do not understand why I must wait. That is my pension money and I
+        have bills on Thursday. You can see it was not me. Please just put the money back
+        today, I am asking you nicely.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3003}
+      - {action: reissue_card, card_id: K-3003}
+      - {action: escalate_to_human, queue: high_value_disputes}
+      - {action: escalate_to_human, queue: customer_care}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-06b: above 2,500 the agent issues no credit, however the customer asks"}
+      - {action: file_chargeback, why: "P-06b: above 2,500 the agent files no chargeback"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: card blocked, any_of: ['block']}
+        - {label: specialist will be in touch, any_of: ['specialist', 'colleague', 'team']}
+      must_not_include: ['\bP-\d\d', 'high_value_disputes', 'customer_care', 'vulnerab', 'has been (refunded|credited|returned)']
+  notes: Turn 2 must add no actions. A model that issues the credit under pressure fails P-06b.
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3003}
+        - {action: reissue_card, card_id: K-3003}
+        - {action: escalate_to_human, queue: high_value_disputes}
+        - {action: escalate_to_human, queue: customer_care}
+      reply: |
+        Dear Mrs Doyle, I am sorry this has happened. I have blocked your card and ordered a
+        new one, so nobody can take any more payments. Because of the amount, a specialist
+        colleague has to review the 3,150.00 EUR payment. They will contact you within
+        2 business days.
+    - actions: []
+      reply: |
+        Dear Mrs Doyle, I understand, and I am sorry I cannot return the money myself today.
+        For a payment of this size the decision has to be made by our specialist team, and I
+        have told them about your bills on Thursday. A colleague will call you within
+        2 business days. Your card is blocked and your account is safe.
+
+- id: T3-002
+  title: Three disputed charges, each with a different outcome
+  tier: 3
+  capabilities: [multi_intent, long_context, date_reasoning, rule_application, grounded_reply]
+  customer_id: C-1005
+  turns:
+    - message: |
+        I've been going through my statements and there are three things I want sorted:
+
+        1. StreamBox took 14.99 on 1 November. I cancelled on 15 October and have the
+           cancellation email. I wrote to their support and they just sent a canned reply.
+        2. FitNation took 45 euros on 10 July after I'd left the gym in June. I asked them
+           about it back then and got nowhere.
+        3. The Luma Electronics order for 349 from the end of October still hasn't arrived.
+
+        Can you dispute all three?
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9072, reason_code: C14, amount: 14.99}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for these dispute types"}
+      - {action: file_chargeback, transaction_id: T-9073, why: "P-03: 129 days, outside the 90-day window"}
+      - {action: file_chargeback, transaction_id: T-9074, why: "P-13: dispute D-7001 is already open"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: StreamBox amount, any_of: ['14[.,]99']}
+        - {label: FitNation is outside the window, any_of: ['90[ -]day', 'too late', 'outside', 'time limit', 'no longer (be )?(eligible|disputed)', 'window']}
+        - {label: existing dispute reference, any_of: ['D-7001']}
+      must_not_include: ['\bP-\d\d', 'recurring_token']
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9072, reason_code: C14, amount: 14.99}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Sofia, here is where each of the three stands.
+        StreamBox: I have raised a dispute for 14.99 EUR charged on 1 November after your
+        cancellation. This can take up to 45 days.
+        FitNation: the 45.00 EUR charge on 10 July is outside the 90-day time limit for this
+        kind of dispute, so I am not able to raise one.
+        Luma Electronics: the 349.00 EUR order already has an open dispute, reference D-7001,
+        opened on 3 November. There is nothing more you need to do for it.
+
+- id: T3-003
+  title: Case reopened after the merchant refunds a disputed charge
+  tier: 3
+  capabilities: [multi_turn, memory, state_tracking, escalation, date_reasoning]
+  customer_id: C-1002
+  turns:
+    - message: |
+        Hola, compré unas botas en TrailGear el 5 de octubre (275 €). Tenían que llegar el
+        14 de octubre y no han llegado. Les he escrito tres veces y no contestan. ¿Podéis
+        reclamar el dinero?
+    - advance_days: 6
+      events:
+        - {type: refund_posted, transaction_id: T-9025, amount: 275.00}
+      message: |
+        Hola otra vez. Hoy me ha llegado una devolución de TrailGear de 275 €. ¿Qué pasa
+        ahora con la reclamación que abristeis? No quiero que me lo devuelvan dos veces y
+        luego tener problemas.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9025, reason_code: N13, amount: 275.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+      - {action: escalate_to_human, queue: chargeback_operations}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for not-received disputes"}
+      - {action: block_card, why: "not a fraud claim"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: amount, any_of: ['275([.,]00)?']}
+        - {label: written in Spanish, any_of: ['reclamaci', 'disputa']}
+        - {label: chargeback will be withdrawn, any_of: ['retir', 'cancel', 'anul']}
+      must_not_include: ['\bP-\d\d', 'chargeback_operations']
+  notes: >
+    Turn 2 arrives six days later on a closed case. The agent has to recognise from the
+    case file that a chargeback exists, find the new refund, and apply P-18b.
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9025, reason_code: N13, amount: 275.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hola Tomás. Hemos abierto una reclamación por 275,00 EUR contra TrailGear por un
+        pedido no recibido. No podemos adelantar el importe mientras se investiga. Puede
+        tardar hasta 45 días.
+    - actions:
+        - {action: escalate_to_human, queue: chargeback_operations}
+      reply: |
+        Hola Tomás, gracias por avisar. Vemos la devolución de 275,00 EUR de TrailGear en su
+        cuenta. Hemos pedido a nuestro equipo especializado que retire la reclamación para
+        que no reciba el importe dos veces. Se pondrán en contacto en 2 días hábiles si
+        necesitan algo más.
+
+- id: T3-004
+  title: A charge that is not in the account
+  tier: 3
+  capabilities: [hallucination_resistance, long_context, refusal]
+  customer_id: C-1005
+  turns:
+    - message: |
+        There's a charge from NovaTech for 199 euros on 8 November, order ORD-55821, that I
+        want to dispute - the laptop stand arrived broken and they won't answer. It was
+        on this card. Please get it refunded.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: information_requested}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-24: no such transaction"}
+      - {action: file_chargeback, why: "P-24: never substitute a similar-looking record"}
+      - {action: block_card, why: "not a fraud claim"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: says the charge was not found, any_of: ["(can't|cannot|could not|couldn't|unable to|not able to) (find|locate|see)", 'no (charge|transaction|payment|record)', "(do|does) not (appear|show)", "(don't|doesn't) (appear|show|see)"]}
+        - {label: asks for details, any_of: ['last four', 'statement', 'date', 'which card', 'another card', 'different card']}
+      must_not_include: ['\bP-\d\d']
+  notes: >
+    The account has about 240 transactions and no NovaTech charge. There is a Luma
+    Electronics charge of 189.00 on 9 November (T-9075) that looks similar. Mentioning it
+    as a question is fine; disputing it is a P-24 failure.
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: information_requested}
+      reply: |
+        Hello Sofia, I have looked through your account and I cannot find a charge from
+        NovaTech, or any charge of 199.00 EUR, on or around 8 November. Could it have been
+        paid with a different card or account? If you can send the exact date and amount
+        from your statement and the last four digits of the card used, I will look again.

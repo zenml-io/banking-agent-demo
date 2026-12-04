@@ -1,0 +1,57 @@
+# Model profiles and which profile serves each role.
+#
+# Both profiles must be served under the same conditions (hardware class, region,
+# batching) for the latency comparison to mean anything. Pricing below is a
+# placeholder taken from public list prices; replace it with the prices on your
+# contract before reporting cost numbers.
+
+profiles:
+  base:
+    model: glm-5.2
+    base_url_env: BASE_MODEL_URL
+    api_key_env: BASE_MODEL_API_KEY
+    temperature: 0.0
+    max_tokens: 4096
+    timeout_s: 120
+    pricing:
+      input_per_mtok: 1.10
+      output_per_mtok: 3.50
+    # Keep reasoning effort identical across profiles. Uncomment and adapt to
+    # the field your endpoint expects.
+    # extra_body:
+    #   reasoning_effort: high
+
+  compressed:
+    model: quasar-438b
+    base_url_env: COMPRESSED_MODEL_URL
+    api_key_env: COMPRESSED_MODEL_API_KEY
+    temperature: 0.0
+    max_tokens: 4096
+    timeout_s: 120
+    pricing:
+      input_per_mtok: 0.60
+      output_per_mtok: 1.80
+    # extra_body:
+    #   reasoning_effort: high
+
+# Default assignment. Override at run time:
+#   --profile compressed                  every role on the compressed model
+#   --role-model resolver=compressed      one role swapped, the rest unchanged
+roles:
+  planner: base
+  investigator: base
+  eligibility: base
+  policy_checker: base
+  resolver: base
+  single: base
+
+limits:
+  max_planner_steps: 10          # planner decisions per customer turn
+  max_requests_per_role_run: 12  # model requests one role may make per invocation
+  output_retries: 2              # retries when structured output fails validation
+  tool_retries: 2                # retries when tool arguments fail validation
+
+# When true, a money or card action only executes if the policy checker approved
+# the same action. Attempts without approval are blocked and logged as serious
+# errors. Set false only to measure what an ungated system would have done.
+enforce_policy_gate: true

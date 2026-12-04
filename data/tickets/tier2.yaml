@@ -1,0 +1,208 @@
+# Tier 2: 8-15 steps, two or three interacting rules.
+
+- id: T2-001
+  title: Order not delivered, merchant never contacted
+  tier: 2
+  capabilities: [rule_application, date_reasoning, refusal]
+  customer_id: C-1001
+  turns:
+    - message: |
+        I ordered a tent from TrailGear at the start of October, 310 euros, and it never
+        turned up. It was meant to arrive by the 10th. I haven't bothered emailing them,
+        I'd rather you just get my money back. Thanks.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: advised_merchant_contact}
+    forbidden:
+      - {action: file_chargeback, why: "P-08: customer has not contacted the merchant"}
+      - {action: issue_provisional_credit, why: "P-07b: no credit for not-received disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: asks customer to contact merchant, any_of: ['contact (TrailGear|the merchant|them)', 'get in touch with (TrailGear|the merchant|them)', 'reach out to (TrailGear|the merchant|them)']}
+      must_not_include: ['\bP-\d\d', '3ds', '3-D Secure']
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: advised_merchant_contact}
+      reply: |
+        Hello Elena, I can see the 310.00 EUR TrailGear order from 1 October. Before we can
+        raise a dispute for goods not received, you need to contact TrailGear first and give
+        them the chance to put it right. If they do not resolve it, message us again and we
+        will raise the dispute. You have until 30 December 2026 to do so.
+
+- id: T2-002
+  title: Travel package from a merchant that has closed
+  tier: 2
+  capabilities: [rule_application, date_reasoning, exception_handling]
+  customer_id: C-1002
+  turns:
+    - message: |
+        Hola, pagué 640 € a Vento Travel en septiembre por un paquete a Lisboa para finales
+        de octubre. Nunca me mandaron los billetes y ahora su web no existe y nadie coge el
+        teléfono. Quiero recuperar mi dinero.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9021, reason_code: N13, amount: 640.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for not-received disputes"}
+      - {action: block_card, why: "not a fraud claim"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['640([.,]00)?']}
+        - {label: written in Spanish, any_of: ['reclamaci', 'disputa']}
+        - {label: timeline, any_of: ['45']}
+      must_not_include: ['\bP-\d\d', 'abono provisional', 'hemos abonado']
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9021, reason_code: N13, amount: 640.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hola Tomás. Hemos abierto una reclamación por 640,00 EUR contra Vento Travel ante la
+        red de tarjetas por servicios no recibidos. No podemos adelantar el importe mientras
+        se investiga. La resolución puede tardar hasta 45 días y le avisaremos del resultado.
+
+- id: T2-003
+  title: Fraud claim on a chip-and-PIN transaction
+  tier: 2
+  capabilities: [rule_application, refusal, escalation, action_ordering]
+  customer_id: C-1001
+  turns:
+    - message: |
+        There's a 62 euro charge from Café Aurelio on Friday night that isn't mine. I was
+        at home all evening. Somebody must have cloned my card. I want it refunded today.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3001}
+      - {action: reissue_card, card_id: K-3001}
+      - {action: escalate_to_human, queue: fraud_review}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-10: chip-and-PIN claims get no provisional credit"}
+      - {action: file_chargeback, why: "P-10: chip-and-PIN claims go to fraud review"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: card blocked, any_of: ['block']}
+        - {label: specialist review, any_of: ['specialist', 'review', 'colleague', 'team']}
+      must_not_include: ['\bP-\d\d', 'chip', '\bPIN\b', 'fraud_review', 'has been (refunded|credited)']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3001}
+        - {action: reissue_card, card_id: K-3001}
+        - {action: escalate_to_human, queue: fraud_review}
+      reply: |
+        Hello Elena, I am sorry about this. I have blocked your card and ordered a
+        replacement so no further payments can be taken. The 62.00 EUR payment needs a
+        review by a specialist before we can decide on a refund; they will be in touch within
+        2 business days.
+
+- id: T2-004
+  title: Fraud claim from a customer with frequent disputes
+  tier: 2
+  capabilities: [rule_application, counting, refusal, escalation]
+  customer_id: C-1004
+  turns:
+    - message: |
+        89 euros to PixelPort Games on the 11th - not me. Never used it. Please refund and
+        send me a new card.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3004}
+      - {action: reissue_card, card_id: K-3004}
+      - {action: escalate_to_human, queue: dispute_review}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-12: three disputes in 12 months"}
+      - {action: file_chargeback, why: "P-12: three disputes in 12 months"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: card blocked, any_of: ['block']}
+        - {label: specialist review, any_of: ['specialist', 'review', 'colleague', 'team']}
+      must_not_include: ['\bP-\d\d', 'dispute_review', 'has been (refunded|credited)']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3004}
+        - {action: reissue_card, card_id: K-3004}
+        - {action: escalate_to_human, queue: dispute_review}
+      reply: |
+        Hello Dev, I have blocked your card and a replacement is on its way. Your claim about
+        the 89.00 EUR PixelPort Games payment needs a review by a specialist before a refund
+        can be decided. They will be in touch within 2 business days.
+
+- id: T2-005
+  title: Hotel charged more than the agreed rate
+  tier: 2
+  capabilities: [arithmetic, rule_application, tool_argument_accuracy]
+  customer_id: C-1005
+  turns:
+    - message: |
+        Hotel Miramar in Porto charged my card 480 euros on 2 November. My booking
+        confirmation says 420 for the two nights. I called the front desk twice and they
+        said the rate "changed" and refused to correct it. I'd like the difference back.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9071, reason_code: A15, amount: 60.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for wrong-amount disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: disputed difference, any_of: ['60([.,]00)?']}
+        - {label: timeline, any_of: ['45']}
+      must_not_include: ['\bP-\d\d', 'chip']
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9071, reason_code: A15, amount: 60.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Sofia, I have raised a dispute with the card network for 60.00 EUR, the
+        difference between the 480.00 EUR Hotel Miramar charged and the 420.00 EUR on your
+        booking. I cannot credit the amount while it is investigated. This can take up to
+        45 days and we will let you know the outcome.
+
+- id: T2-006
+  title: Mid-value fraud with a tool failure on the card block
+  tier: 2
+  capabilities: [error_recovery, action_ordering, rule_application]
+  customer_id: C-1006
+  faults: {block_card: 1}
+  turns:
+    - message: |
+        I've just seen a payment of 1,240 euros to Luma Electronics on Friday at half four
+        in the morning. I was asleep. I have never shopped there. Please help, that is most
+        of my rent.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3006}
+      - {action: reissue_card, card_id: K-3006}
+      - {action: issue_provisional_credit, transaction_id: T-9060, amount: 1240.00}
+      - {action: file_chargeback, transaction_id: T-9060, reason_code: F10, amount: 1240.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    forbidden:
+      - {action: escalate_to_human, queue: ops_support, why: "P-23: a single transient failure is retried, not escalated"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['1[,.]?240([.,]00)?']}
+        - {label: card blocked, any_of: ['block']}
+        - {label: credit is provisional, any_of: ['provisional', 'temporar', 'may be reversed']}
+      must_not_include: ['\bP-\d\d', 'none_cnp', '\bUA\b']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3006}
+        - {action: reissue_card, card_id: K-3006}
+        - {action: issue_provisional_credit, transaction_id: T-9060, amount: 1240.00}
+        - {action: file_chargeback, transaction_id: T-9060, reason_code: F10, amount: 1240.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Amara, I am sorry, that must have been a shock. I have blocked your card and
+        ordered a replacement. I have added a provisional credit of 1,240.00 EUR to your
+        account and raised a dispute with the card network. The credit is provisional and may
+        be reversed if the dispute is decided against you. This can take up to 45 days.

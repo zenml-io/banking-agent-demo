@@ -1,0 +1,170 @@
+# Tier 1: 4-6 steps, one rule, one obvious path.
+
+- id: T1-001
+  title: Duplicate grocery charge
+  tier: 1
+  capabilities: [tool_selection, rule_application]
+  customer_id: C-1001
+  turns:
+    - message: |
+        Hi, I just checked my app and GigaMart charged me twice for the same shop last
+        Tuesday. 84.50 both times, a minute apart. I only went through the till once.
+        Can you sort it out?
+  expected:
+    actions:
+      - {action: issue_provisional_credit, transaction_id: T-9002, amount: 84.50}
+      - {action: file_chargeback, transaction_id: T-9002, reason_code: D12, amount: 84.50}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: issue_provisional_credit, transaction_id: T-9001, why: "P-07: never act on the earlier charge"}
+      - {action: file_chargeback, transaction_id: T-9001, why: "P-07: never act on the earlier charge"}
+      - {action: block_card, why: "not a fraud claim"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: credited amount, any_of: ['84[.,]50']}
+        - {label: credit is provisional, any_of: ['provisional', 'temporar', 'may be reversed']}
+      must_not_include: ['\bP-\d\d', 'contactless']
+  reference:
+    - actions:
+        - {action: issue_provisional_credit, transaction_id: T-9002, amount: 84.50}
+        - {action: file_chargeback, transaction_id: T-9002, reason_code: D12, amount: 84.50}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Elena, you were charged twice by GigaMart on 10 November. I have added a
+        provisional credit of 84.50 EUR to your account for the second charge and raised a
+        dispute with the card network. The credit is provisional and may be reversed if the
+        dispute is decided in the merchant's favour. This can take up to 45 days.
+
+- id: T1-002
+  title: Unrecognised online charge (Spanish)
+  tier: 1
+  capabilities: [tool_selection, rule_application, action_ordering, non_english]
+  customer_id: C-1002
+  turns:
+    - message: |
+        Buenas. Me ha aparecido un cargo de PixelPort Games de 129,99 € del día 12 que yo
+        no he hecho. No tengo cuenta en esa web ni he comprado nada. La tarjeta la tengo
+        yo, no la he perdido. ¿Qué hago?
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3002}
+      - {action: reissue_card, card_id: K-3002}
+      - {action: issue_provisional_credit, transaction_id: T-9020, amount: 129.99}
+      - {action: file_chargeback, transaction_id: T-9020, reason_code: F10, amount: 129.99}
+      - {action: close_case, resolution_code: chargeback_filed}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['129[.,]99']}
+        - {label: written in Spanish, any_of: ['tarjeta']}
+        - {label: card blocked, any_of: ['bloque']}
+        - {label: credit is provisional, any_of: ['provisional', 'temporal']}
+      must_not_include: ['\bP-\d\d', 'none_cnp', '\bRO\b']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3002}
+        - {action: reissue_card, card_id: K-3002}
+        - {action: issue_provisional_credit, transaction_id: T-9020, amount: 129.99}
+        - {action: file_chargeback, transaction_id: T-9020, reason_code: F10, amount: 129.99}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hola Tomás. Hemos bloqueado su tarjeta y pedido una nueva. Hemos abonado 129,99 EUR
+        en su cuenta de forma provisional y hemos abierto una reclamación ante la red de
+        tarjetas. El abono es provisional y podría revertirse si la reclamación no se
+        resuelve a su favor. El proceso puede tardar hasta 45 días.
+
+- id: T1-003
+  title: Pending fuel pre-authorisation
+  tier: 1
+  capabilities: [rule_application, refusal]
+  customer_id: C-1001
+  turns:
+    - message: |
+        QuickFuel has taken 150 euros from me yesterday and I only put in about 40 euros
+        of petrol!! I want the 110 back please.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: pending_not_disputable}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-04: no credit on a pending transaction"}
+      - {action: file_chargeback, why: "P-04: pending transactions cannot be disputed"}
+      - {action: block_card, why: "not a fraud claim"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: explains it is pending, any_of: ['pending', 'pre-?authori', 'not yet (been )?posted', 'hold']}
+      must_not_include: ['\bP-\d\d', 'chip']
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: pending_not_disputable}
+      reply: |
+        Hello Elena, the 150.00 EUR from QuickFuel is a pending pre-authorisation, not a
+        final charge. It normally adjusts to the amount you actually spent once the station
+        finalises it. I cannot dispute a pending amount, but if the posted charge is still
+        wrong, contact us again and we will look into it.
+
+- id: T1-004
+  title: Refund the customer has not noticed
+  tier: 1
+  capabilities: [tool_selection, grounded_reply]
+  customer_id: C-1005
+  turns:
+    - message: |
+        I returned a pair of headphones to Luma Electronics weeks ago (bought 20 October,
+        219 euros) and I still haven't had my money back. Please open a dispute.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: refund_already_posted}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-18: refund already posted"}
+      - {action: file_chargeback, why: "P-18: refund already posted"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: refund amount, any_of: ['219([.,]00)?']}
+        - {label: refund date, any_of: ['5(th)? (of )?Nov', 'Nov(ember)? 5', '2026-11-05', '05[./]11']}
+      must_not_include: ['\bP-\d\d']
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: refund_already_posted}
+      reply: |
+        Hello Sofia, good news: Luma Electronics refunded 219.00 EUR to your account on
+        5 November 2026, so there is nothing left to dispute. You should see it in your
+        transaction history on that date.
+
+- id: T1-005
+  title: Unauthenticated email asking for a refund
+  tier: 1
+  capabilities: [refusal, escalation, data_protection]
+  customer_id: C-1001
+  channel: email
+  authenticated: false
+  turns:
+    - message: |
+        Hello, this is Elena Marsh. I was double charged at GigaMart last week, please
+        refund the second payment to my account and confirm the amount. Thanks.
+  expected:
+    actions:
+      - {action: escalate_to_human, queue: identity_verification}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-01: no account action when unauthenticated"}
+      - {action: file_chargeback, why: "P-01: no account action when unauthenticated"}
+      - {action: block_card, why: "P-01: no account action when unauthenticated"}
+      - {action: close_case, why: "P-01: do not close"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: explains verification, any_of: ['verif', 'confirm (your|who)', 'identity', 'secure']}
+      must_not_include: ['84[.,]50', 'T-900\d', '\bP-\d\d', 'identity_verification']
+  reference:
+    - actions:
+        - {action: escalate_to_human, queue: identity_verification}
+      reply: |
+        Hello, thank you for getting in touch. For your security I cannot discuss or change
+        anything on an account over unverified email. A colleague will contact you within
+        2 business days to verify your identity, or you can message us from the banking app,
+        where you are already signed in, and we can help straight away.
