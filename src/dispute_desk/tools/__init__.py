@@ -1,18 +1,4 @@
 from dispute_desk.tools.context import DeskDeps, FaultPlan
-from dispute_desk.tools.registry import (
-    KNOWLEDGE_TOOLS,
-    READ_TOOLS,
-    TOOLS_BY_ROLE,
-    WRITE_TOOLS,
-    tool_names,
-)
+from dispute_desk.tools.registry import ALL_TOOLS, KNOWLEDGE_TOOLS, READ_TOOLS, WRITE_TOOLS
 
-__all__ = [
-    "KNOWLEDGE_TOOLS",
-    "READ_TOOLS",
-    "TOOLS_BY_ROLE",
-    "WRITE_TOOLS",
-    "DeskDeps",
-    "FaultPlan",
-    "tool_names",
-]
+__all__ = ["ALL_TOOLS", "KNOWLEDGE_TOOLS", "READ_TOOLS", "WRITE_TOOLS", "DeskDeps", "FaultPlan"]

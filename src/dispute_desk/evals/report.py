@@ -26,11 +26,8 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join(out)
 
 
-def _assignment(summary: ExperimentSummary) -> str:
-    profiles = set(summary.assignment.values())
-    if len(profiles) == 1:
-        return f"all roles on `{profiles.pop()}`"
-    return ", ".join(f"{role}=`{profile}`" for role, profile in summary.assignment.items())
+def _model(summary: ExperimentSummary) -> str:
+    return f"`{summary.model}` (profile `{summary.profile}`)"
 
 
 def render_report(summary: ExperimentSummary, evals: list[EvalResult]) -> str:
@@ -39,7 +36,7 @@ def render_report(summary: ExperimentSummary, evals: list[EvalResult]) -> str:
     lines = [
         f"# Experiment: {s.name}",
         "",
-        f"- **Mode:** {s.mode}; {_assignment(s)}",
+        f"- **Model:** {_model(s)}",
         f"- **Size:** {s.tickets} tickets x {s.trials} trials = {s.runs_total} runs "
         f"({s.runs_scored} scored, {excluded} excluded for infrastructure failures)",
         "",
@@ -65,6 +62,7 @@ def render_report(summary: ExperimentSummary, evals: list[EvalResult]) -> str:
                     f"{s.wall_time_ms.p50 / 1000:.1f}s / {s.wall_time_ms.p95 / 1000:.1f}s",
                 ],
                 ["Model requests per run (mean)", _num(s.mean_model_requests_per_run, ".1f")],
+                ["Tool calls per run (mean)", _num(s.mean_tool_calls_per_run, ".1f")],
             ],
         ),
         "",
@@ -86,12 +84,7 @@ def render_report(summary: ExperimentSummary, evals: list[EvalResult]) -> str:
                 ["Cause", "Runs"], [[k, str(v)] for k, v in sorted(s.failures_by_cause.items())]
             ),
             "",
-            _table(
-                ["Suspect role", "Runs"],
-                [[k, str(v)] for k, v in sorted(s.failures_by_suspect_role.items())],
-            ),
-            "",
-            "Causes and suspect roles are heuristic first-pass labels. Confirm against the trace.",
+            "Causes are heuristic first-pass labels. Confirm against the trace.",
             "",
         ]
     else:
@@ -129,24 +122,6 @@ def render_report(summary: ExperimentSummary, evals: list[EvalResult]) -> str:
         ]
 
     lines += [
-        "## Usage by role",
-        "",
-        _table(
-            ["Role", "Profile", "Requests", "Input tokens", "Output tokens", "Cost", "Model time"],
-            [
-                [
-                    role,
-                    u.profile,
-                    str(u.model_requests),
-                    f"{u.input_tokens:,}",
-                    f"{u.output_tokens:,}",
-                    _usd(u.cost_usd),
-                    f"{u.model_latency_ms / 1000:.1f}s",
-                ]
-                for role, u in s.usage_by_role.items()
-            ],
-        ),
-        "",
         "## Per ticket",
         "",
         _table(
@@ -171,10 +146,7 @@ def render_report(summary: ExperimentSummary, evals: list[EvalResult]) -> str:
         for e in failed:
             flag = " **[serious]**" if e.serious_error else ""
             cause = e.cause.value if e.cause else "unknown"
-            lines.append(
-                f"- `{e.ticket_id}` trial {e.trial} (run `{e.run_id}`): "
-                f"{cause}, suspect {e.suspect_role or 'n/a'}{flag}"
-            )
+            lines.append(f"- `{e.ticket_id}` trial {e.trial} (run `{e.run_id}`): {cause}{flag}")
             lines += [f"  - {c.name}: {c.detail}" for c in e.failed_checks()]
         lines.append("")
     return "\n".join(lines)
@@ -220,6 +192,18 @@ def render_comparison(a: ExperimentSummary, b: ExperimentSummary) -> str:
             ratio(a.mean_output_tokens_per_run, b.mean_output_tokens_per_run),
         ],
         [
+            "Model requests per run (mean)",
+            _num(a.mean_model_requests_per_run, ".1f"),
+            _num(b.mean_model_requests_per_run, ".1f"),
+            ratio(a.mean_model_requests_per_run, b.mean_model_requests_per_run),
+        ],
+        [
+            "Tool calls per run (mean)",
+            _num(a.mean_tool_calls_per_run, ".1f"),
+            _num(b.mean_tool_calls_per_run, ".1f"),
+            ratio(a.mean_tool_calls_per_run, b.mean_tool_calls_per_run),
+        ],
+        [
             "End-to-end time p50",
             f"{a.wall_time_ms.p50 / 1000:.1f}s",
             f"{b.wall_time_ms.p50 / 1000:.1f}s",
@@ -259,8 +243,8 @@ def render_comparison(a: ExperimentSummary, b: ExperimentSummary) -> str:
     lines = [
         f"# Comparison: {a.name} (baseline) vs {b.name} (candidate)",
         "",
-        f"- **Baseline:** {_assignment(a)}; {a.tickets} tickets x {a.trials} trials",
-        f"- **Candidate:** {_assignment(b)}; {b.tickets} tickets x {b.trials} trials",
+        f"- **Baseline:** {_model(a)}; {a.tickets} tickets x {a.trials} trials",
+        f"- **Candidate:** {_model(b)}; {b.tickets} tickets x {b.trials} trials",
         "",
         "## Headline",
         "",

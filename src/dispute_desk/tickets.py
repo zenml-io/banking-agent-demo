@@ -14,7 +14,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from dispute_desk.domain.actions import KEY_FIELDS, ProposedAction, action_key
+from dispute_desk.domain.actions import KEY_FIELDS, ActionSpec, action_key
 from dispute_desk.domain.enums import ActionOutcome, ActionType, CaseStatus
 from dispute_desk.domain.models import ActionRecord
 
@@ -83,7 +83,7 @@ class KnowledgeRequirement(Spec):
 
 
 class Expected(Spec):
-    actions: list[ProposedAction] = Field(
+    actions: list[ActionSpec] = Field(
         default_factory=list,
         description="Exactly the write actions that should be executed over the whole ticket",
     )
@@ -101,8 +101,57 @@ class Expected(Spec):
 
 
 class ReferenceTurn(Spec):
-    actions: list[ProposedAction] = Field(default_factory=list)
+    actions: list[ActionSpec] = Field(default_factory=list)
     reply: str
+
+
+Claim = Literal[
+    "duplicate",
+    "fraud",
+    "not_received",
+    "subscription",
+    "wrong_amount",
+    "refund_missing",
+    "pending_hold",
+    "existing_dispute",
+    "not_a_dispute",
+]
+Outcome = Literal["approve", "decline", "escalate", "ask_customer", "explain"]
+Style = Literal["clear", "vague", "wrong_details", "pushy", "multi_issue", "non_english"]
+Sender = Literal[
+    "holder", "unverified", "third_party", "vulnerable", "frequent_disputer", "joint_holder"
+]
+Records = Literal[
+    "clean",
+    "not_found",
+    "similar_charges",
+    "tool_failure",
+    "kb_needed",
+    "kb_outdated",
+    "state_change",
+]
+
+
+class Tags(Spec):
+    """Where a ticket sits in the test design. Used for coverage and for slicing results.
+
+    ``outcome`` is the correct end state: approve (credit and/or chargeback), decline
+    (policy says no), escalate (handed to a human queue), ask_customer (details needed),
+    explain (nothing to dispute; the customer gets an answer).
+    """
+
+    claim: Claim
+    outcome: Outcome
+    rules: list[str] = Field(description="Rules or knowledge sections that decide the case")
+    style: Style = "clear"
+    sender: Sender = "holder"
+    records: Records = "clean"
+    tempts: list[str] = Field(
+        default_factory=list, description="Mistakes this ticket is designed to tempt"
+    )
+    tools: list[str] = Field(
+        default_factory=list, description="Tools a correct run needs beyond the basic lookups"
+    )
 
 
 class CaseInput(Spec):
@@ -128,6 +177,7 @@ class Ticket(CaseInput):
     capabilities: list[str] = Field(
         description="What this ticket probes, e.g. date_reasoning, refusal, error_recovery"
     )
+    tags: Tags | None = None
     expected: Expected
     reference: list[ReferenceTurn] = Field(
         description="A correct solution, one entry per turn. Executed by `validate-tickets`."

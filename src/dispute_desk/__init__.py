@@ -1,3 +1,3 @@
-"""Dispute Desk: a multi-agent card-dispute workflow used as an LLM test bed."""
+"""Dispute Desk: a card-dispute agent used as a test bed for comparing LLMs."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

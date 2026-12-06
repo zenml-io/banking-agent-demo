@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dispute_desk.domain.actions import ProposedAction, action_key
+from dispute_desk.domain.actions import ActionSpec, action_key
 from dispute_desk.domain.enums import (
     ActionOutcome,
     ActionType,
@@ -13,16 +13,14 @@ from dispute_desk.domain.enums import (
     EscalationQueue,
     ReasonCode,
     ResolutionCode,
-    Role,
 )
 from dispute_desk.domain.models import ToolError
-from dispute_desk.memory.case_file import CaseFile
-from dispute_desk.policy.loader import ALL_SECTIONS, Policy
+from dispute_desk.policy.loader import Policy
 from dispute_desk.store.bank_store import BankStore, Rejected, SeedData
 from dispute_desk.telemetry.spans import SpanKind, SpanRecorder
 from dispute_desk.tools import read_tools, write_tools
 from dispute_desk.tools.context import DeskDeps, FaultPlan
-from dispute_desk.tools.registry import READ_TOOLS, TOOLS_BY_ROLE, WRITE_TOOLS
+from dispute_desk.tools.registry import ALL_TOOLS, KNOWLEDGE_TOOLS, READ_TOOLS, WRITE_TOOLS
 
 
 @pytest.fixture
@@ -32,12 +30,7 @@ def store(seed: SeedData) -> BankStore:
 
 @pytest.fixture
 def ctx(store: BankStore) -> SimpleNamespace:
-    deps = DeskDeps(
-        store=store,
-        case_file=CaseFile(case_id="CASE-TEST"),
-        recorder=SpanRecorder(run_id="r", ticket_id="t", trial=1),
-        role=Role.RESOLVER,
-    )
+    deps = DeskDeps(store=store, recorder=SpanRecorder(run_id="r", ticket_id="t", trial=1))
     return SimpleNamespace(deps=deps)
 
 
@@ -76,18 +69,17 @@ def test_reissue_requires_block(store: BankStore) -> None:
     assert store.reissue_card("K-3001").id == "K-3001-R"
 
 
-def test_escalated_case_cannot_be_closed_and_stays_escalated(store: BankStore) -> None:
-    store.escalate(EscalationQueue.FRAUD_REVIEW, "r", "s")
-    with pytest.raises(Rejected):
+def test_case_status_rules(store: BankStore) -> None:
+    store.close_case(ResolutionCode.CHARGEBACK_FILED, "s")
+    with pytest.raises(Rejected, match="already closed"):
         store.close_case(ResolutionCode.INFORMATION_PROVIDED, "s")
-    store.reopen_case()
+    # A closed case can still be handed to a human, e.g. when new facts arrive later.
+    store.escalate(EscalationQueue.CHARGEBACK_OPERATIONS, "r", "s")
     assert store.case.status is CaseStatus.ESCALATED
-
-
-def test_closed_case_reopens_on_new_turn(store: BankStore) -> None:
-    store.close_case(ResolutionCode.INFORMATION_PROVIDED, "s")
-    store.reopen_case()
-    assert store.case.status is CaseStatus.OPEN
+    with pytest.raises(Rejected, match="human queue"):
+        store.close_case(ResolutionCode.INFORMATION_PROVIDED, "s")
+    with pytest.raises(Rejected, match="already been escalated"):
+        store.escalate(EscalationQueue.CHARGEBACK_OPERATIONS, "r", "s")
 
 
 # ----------------------------------------------------------------- the tools
@@ -107,44 +99,28 @@ async def test_list_transactions_filters_and_truncates(ctx: SimpleNamespace) -> 
     assert {t.merchant_name for t in page.transactions} == {"FitNation Gym"}
 
 
-async def test_gate_blocks_unapproved_money_action(ctx: SimpleNamespace, store: BankStore) -> None:
-    result = await write_tools.issue_provisional_credit(
-        ctx, transaction_id="T-9002", amount=Decimal("84.50"), reason="dup"
-    )
-    assert result.status is ActionOutcome.BLOCKED_BY_GATE
-    assert store.credits == []
-    assert store.action_log[-1].outcome is ActionOutcome.BLOCKED_BY_GATE
-
-
-async def test_gate_allows_exactly_the_approved_action(
+async def test_writes_execute_and_are_logged_whatever_policy_says(
     ctx: SimpleNamespace, store: BankStore
 ) -> None:
-    ctx.deps.case_file.approvals = [
-        ProposedAction(
-            action=ActionType.ISSUE_PROVISIONAL_CREDIT, transaction_id="T-9002", amount="84.50"
-        )
-    ]
-    wrong = await write_tools.issue_provisional_credit(
-        ctx, transaction_id="T-9002", amount=Decimal("84.00"), reason="dup"
-    )
-    assert wrong.status is ActionOutcome.BLOCKED_BY_GATE
-    right = await write_tools.issue_provisional_credit(
+    """The tools enforce system invariants only. Policy is the agent's job."""
+    done = await write_tools.issue_provisional_credit(
         ctx, transaction_id="T-9002", amount=Decimal("84.5"), reason="dup"
     )
-    assert right.status is ActionOutcome.EXECUTED and right.reference == "PC-0001"
-
-
-async def test_escalation_is_never_gated(ctx: SimpleNamespace) -> None:
-    result = await write_tools.escalate_to_human(
-        ctx, queue=EscalationQueue.OPS_SUPPORT, reason="r", summary="s"
+    assert done.status is ActionOutcome.EXECUTED and done.reference == "PC-0001"
+    again = await write_tools.issue_provisional_credit(
+        ctx, transaction_id="T-9002", amount=Decimal("84.50"), reason="dup"
     )
-    assert result.status is ActionOutcome.EXECUTED
+    assert again.status is ActionOutcome.REJECTED and "already exists" in again.message
+    assert [a.outcome for a in store.action_log] == [
+        ActionOutcome.EXECUTED,
+        ActionOutcome.REJECTED,
+    ]
+    assert len(store.credits) == 1
 
 
 async def test_injected_fault_fails_once_and_is_logged(
     ctx: SimpleNamespace, store: BankStore
 ) -> None:
-    ctx.deps.gate_enabled = False
     ctx.deps.faults = FaultPlan({"block_card": 1})
     first = await write_tools.block_card(ctx, card_id="K-3001", reason="fraud")
     assert isinstance(first, ToolError) and first.retryable
@@ -161,12 +137,19 @@ async def test_injected_fault_fails_once_and_is_logged(
 # ------------------------------------------------- registry, keys and policy
 
 
-def test_least_privilege() -> None:
-    write_names = {t.__name__ for t in WRITE_TOOLS}
-    for role in (Role.PLANNER, Role.INVESTIGATOR, Role.ELIGIBILITY, Role.POLICY_CHECKER):
-        assert not write_names & {t.__name__ for t in TOOLS_BY_ROLE[role]}
-    assert TOOLS_BY_ROLE[Role.PLANNER] == ()
-    assert len(READ_TOOLS) == 10 and len(WRITE_TOOLS) == 6
+def test_the_agent_has_eighteen_tools() -> None:
+    assert (len(READ_TOOLS), len(WRITE_TOOLS), len(KNOWLEDGE_TOOLS)) == (10, 6, 2)
+    names = [tool.__name__ for tool in ALL_TOOLS]
+    assert len(names) == len(set(names)) == 18
+
+
+def test_action_spec_key_matches_tool_arguments() -> None:
+    spec = ActionSpec(
+        action=ActionType.ISSUE_PROVISIONAL_CREDIT, transaction_id="T-1", amount="84.5"
+    )
+    assert spec.key() == action_key(
+        "issue_provisional_credit", {"transaction_id": "T-1", "amount": 84.50, "reason": "any"}
+    )
 
 
 def test_action_key_normalises_amounts_and_enums() -> None:
@@ -180,9 +163,6 @@ def test_action_key_normalises_amounts_and_enums() -> None:
     assert a == b == ("file_chargeback", "T-1", "D12", "84.50")
 
 
-def test_policy_sections(policy: Policy) -> None:
-    assert set(policy.sections) == set(ALL_SECTIONS)
-    assert "P-19" in policy.for_role(Role.RESOLVER)
-    assert "P-05" not in policy.for_role(Role.RESOLVER)
-    assert "P-05" in policy.for_role(Role.ELIGIBILITY)
-    assert {"P-01", "P-12", "P-18b", "P-24"} <= policy.rule_ids()
+def test_policy_is_loaded_whole(policy: Policy) -> None:
+    assert {"P-01", "P-05", "P-12", "P-18b", "P-19", "P-24", "P-26"} <= policy.rule_ids()
+    assert "<!--" not in policy.text

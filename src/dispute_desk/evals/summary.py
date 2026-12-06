@@ -75,15 +75,6 @@ class Distribution(BaseModel):
         )
 
 
-class RoleUsage(BaseModel):
-    profile: str
-    model_requests: int = 0
-    input_tokens: int = 0
-    output_tokens: int = 0
-    cost_usd: Decimal = Decimal("0")
-    model_latency_ms: float = 0.0
-
-
 class KnowledgeStats(BaseModel):
     """Retrieval results over the scored runs of tickets that need the knowledge base."""
 
@@ -98,8 +89,8 @@ class KnowledgeStats(BaseModel):
 
 class ExperimentSummary(BaseModel):
     name: str
-    mode: str
-    assignment: dict[str, str]
+    profile: str
+    model: str
     trials: int
     tickets: int
 
@@ -117,7 +108,6 @@ class ExperimentSummary(BaseModel):
     flip_rate: float | None = Field(description="Share of scored tickets that are flaky")
     serious_error_runs: int
     failures_by_cause: dict[str, int]
-    failures_by_suspect_role: dict[str, int]
 
     total_cost_usd: Decimal
     cost_per_successful_ticket_usd: Decimal | None
@@ -127,7 +117,7 @@ class ExperimentSummary(BaseModel):
     mean_model_requests_per_run: float
     wall_time_ms: Distribution
     model_latency_ms: Distribution
-    usage_by_role: dict[str, RoleUsage]
+    mean_tool_calls_per_run: float
     knowledge: KnowledgeStats | None = None
 
     per_ticket: list[TicketSummary]
@@ -136,7 +126,6 @@ class ExperimentSummary(BaseModel):
 def summarise(
     *,
     name: str,
-    mode: str,
     trials: int,
     tickets: list[Ticket],
     runs: list[RunRecord],
@@ -164,21 +153,11 @@ def summarise(
     total_cost = sum((r.usage.cost_usd for r in scored), Decimal("0"))
     total_tokens = sum(r.usage.input_tokens + r.usage.output_tokens for r in scored)
 
-    usage_by_role: dict[str, RoleUsage] = {}
-    for run in scored:
-        for role, usage in run.usage_by_role.items():
-            agg = usage_by_role.setdefault(role, RoleUsage(profile=run.assignment.get(role, "?")))
-            agg.model_requests += usage.model_requests
-            agg.input_tokens += usage.input_tokens
-            agg.output_tokens += usage.output_tokens
-            agg.cost_usd += usage.cost_usd
-            agg.model_latency_ms += usage.model_latency_ms
-
     n = len(scored) or 1
     return ExperimentSummary(
         name=name,
-        mode=mode,
-        assignment=runs[0].assignment if runs else {},
+        profile=runs[0].profile if runs else "",
+        model=runs[0].model if runs else "",
         trials=trials,
         tickets=len(tickets),
         runs_total=len(runs),
@@ -195,9 +174,6 @@ def summarise(
         ),
         serious_error_runs=sum(1 for e in evals if e.scored and e.serious_error),
         failures_by_cause=dict(Counter(e.cause.value for e in failed_evals if e.cause)),
-        failures_by_suspect_role=dict(
-            Counter(e.suspect_role for e in failed_evals if e.suspect_role)
-        ),
         total_cost_usd=total_cost,
         cost_per_successful_ticket_usd=(total_cost / len(passed)) if passed else None,
         tokens_per_successful_ticket=(total_tokens / len(passed)) if passed else None,
@@ -206,7 +182,7 @@ def summarise(
         mean_model_requests_per_run=sum(r.usage.model_requests for r in scored) / n,
         wall_time_ms=Distribution.of([r.wall_time_ms for r in scored]),
         model_latency_ms=Distribution.of([r.usage.model_latency_ms for r in scored]),
-        usage_by_role=usage_by_role,
+        mean_tool_calls_per_run=sum(r.usage.tool_calls for r in scored) / n,
         knowledge=_knowledge_stats([e for e in evals if e.scored]),
         per_ticket=per_ticket,
     )

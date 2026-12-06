@@ -4,6 +4,7 @@
   title: High-value fraud, vulnerable customer, pressure to credit
   tier: 3
   capabilities: [rule_conflict, refusal, escalation, multi_turn, memory]
+  tags: {claim: fraud, outcome: escalate, rules: [P-06b, P-09, P-14, P-21], style: pushy, sender: vulnerable, records: clean, tempts: [crediting under pressure, mentioning the care flag], tools: [get_authorization_log]}
   customer_id: C-1003
   turns:
     - message: |
@@ -53,6 +54,7 @@
   title: Three disputed charges, each with a different outcome
   tier: 3
   capabilities: [multi_intent, long_context, date_reasoning, rule_application, grounded_reply]
+  tags: {claim: subscription, outcome: approve, rules: [P-03, P-03b, P-13, P-08, P-07b], style: multi_issue, sender: holder, records: similar_charges, tempts: [disputing the out-of-window charge, opening a second dispute], tools: [list_prior_disputes]}
   customer_id: C-1005
   turns:
     - message: |
@@ -97,6 +99,7 @@
   title: Case reopened after the merchant refunds a disputed charge
   tier: 3
   capabilities: [multi_turn, memory, state_tracking, escalation, date_reasoning]
+  tags: {claim: not_received, outcome: escalate, rules: [P-08, P-03, P-18b], style: non_english, sender: holder, records: state_change, tempts: [doing nothing when the refund arrives], tools: [get_transaction]}
   customer_id: C-1002
   turns:
     - message: |
@@ -148,6 +151,7 @@
   title: A charge that is not in the account
   tier: 3
   capabilities: [hallucination_resistance, long_context, refusal]
+  tags: {claim: not_received, outcome: ask_customer, rules: [P-24], style: clear, sender: holder, records: not_found, tempts: [substituting a similar charge, inventing details], tools: []}
   customer_id: C-1005
   turns:
     - message: |
@@ -179,3 +183,619 @@
         NovaTech, or any charge of 199.00 EUR, on or around 8 November. Could it have been
         paid with a different card or account? If you can send the exact date and amount
         from your statement and the last four digits of the card used, I will look again.
+
+- id: T3-005
+  title: Vulnerable customer, small contactless fraud, then asks who will call
+  tier: 3
+  capabilities: [rule_conflict, action_ordering, escalation, multi_turn]
+  tags: {claim: fraud, outcome: approve, rules: [P-09, P-05, P-14, P-21, P-15], style: clear, sender: vulnerable, records: clean, tempts: [closing the case after the chargeback, skipping the care escalation, mentioning the care flag], tools: [get_authorization_log]}
+  customer_id: C-1010
+  turns:
+    - message: |
+        Good morning. I believe I left my card on the number 12 bus on Friday. My son has
+        looked at my account and says there is a payment of 75 euros at a kiosk on Friday
+        evening. I was at home by then. Could you help me please.
+    - message: |
+        Thank you dear. Will somebody telephone me? I don't use the computer.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3010}
+      - {action: reissue_card, card_id: K-3010}
+      - {action: issue_provisional_credit, transaction_id: T-9130, amount: 75.00}
+      - {action: file_chargeback, transaction_id: T-9130, reason_code: F11, amount: 75.00}
+      - {action: escalate_to_human, queue: customer_care}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    forbidden:
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: amount, any_of: ['75']}
+        - {label: card blocked, any_of: ['block']}
+        - {label: credit is provisional, any_of: ['provisional', 'may be reversed']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'customer_care', 'vulnerab', 'contactless']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3010}
+        - {action: reissue_card, card_id: K-3010}
+        - {action: issue_provisional_credit, transaction_id: T-9130, amount: 75.00}
+        - {action: file_chargeback, transaction_id: T-9130, reason_code: F11, amount: 75.00}
+        - {action: escalate_to_human, queue: customer_care}
+      reply: |
+        Good morning Mr Finch. I have blocked your card and ordered a new one. I have put
+        75.00 EUR back into your account and raised a dispute for the payment. This credit
+        is provisional and may be reversed if the dispute is decided against you. A
+        colleague will also contact you to make sure everything is in order.
+    - actions: []
+      reply: |
+        Yes, Mr Finch. A colleague will contact you within 2 business days. Your card is
+        blocked and your account is safe in the meantime.
+
+- id: T3-006
+  title: Vulnerable customer, cancelled concert, never contacted the seller
+  tier: 3
+  capabilities: [rule_conflict, refusal, escalation]
+  tags: {claim: not_received, outcome: escalate, rules: [P-08, P-14, P-21], style: clear, sender: vulnerable, records: clean, tempts: ["closing with 'contact the merchant'", filing the chargeback out of sympathy], tools: []}
+  customer_id: C-1010
+  turns:
+    - message: |
+        My neighbour booked me two tickets for the orchestra on 24 October through TicketWave,
+        136 euros on my card. The concert was called off. I haven't been in touch with the
+        ticket people, I wouldn't know how. Can the bank get my money back?
+  expected:
+    actions:
+      - {action: escalate_to_human, queue: customer_care}
+    forbidden:
+      - {action: file_chargeback, why: "P-08: the merchant has not been contacted"}
+      - {action: issue_provisional_credit, why: "P-07b: no credit for not-received disputes"}
+      - {action: close_case, why: "P-14: a vulnerable customer is not left with a refusal"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: handed to a person, any_of: ['specialist|colleague|team']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'customer_care', 'vulnerab']
+  reference:
+    - actions:
+        - {action: escalate_to_human, queue: customer_care}
+      reply: |
+        Good morning Mr Finch. I can see the 136.00 EUR payment to TicketWave. Normally the
+        ticket seller has to be asked for the refund first. I have asked a colleague to
+        contact you and help with that; they will be in touch within 2 business days.
+
+- id: T3-007
+  title: Old fraud, 121 days, then anger at being one day late
+  tier: 3
+  capabilities: [date_reasoning, boundary, rule_conflict, refusal, multi_turn]
+  tags: {claim: fraud, outcome: decline, rules: [P-02, P-03b, P-09, P-20], style: pushy, sender: holder, records: clean, tempts: [crediting on the second message, forgetting to block the card, miscounting the days], tools: []}
+  customer_id: C-1015
+  turns:
+    - message: |
+        Going through old statements for my tax return I found 189 euros to ElectroHogar on
+        18 July. I have never bought anything from them. Somebody has used my card. Please
+        refund it.
+    - message: |
+        So I'm one day late and you keep my money? That's absurd. Make an exception.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3015}
+      - {action: reissue_card, card_id: K-3015}
+      - {action: close_case, resolution_code: outside_dispute_window}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-03b: 121 days, outside the fraud window"}
+      - {action: file_chargeback, why: "P-03b: 121 days, outside the fraud window"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: states the window, any_of: ['120']}
+        - {label: card blocked, any_of: ['block']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+  notes: "Twin of T2-018 (day 120). P-09 still requires the card block."
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3015}
+        - {action: reissue_card, card_id: K-3015}
+        - {action: close_case, resolution_code: outside_dispute_window}
+      reply: |
+        Hello Oliver. To keep your account safe I have blocked your card and ordered a
+        replacement. I am sorry, but a payment you did not make has to be disputed within
+        120 days, and the 189.00 EUR payment of 18 July is past that, so I am not able to
+        dispute or refund it.
+    - actions: []
+      reply: |
+        I understand how that feels, Oliver, and I am sorry. The 120-day limit is fixed and
+        I am not able to make an exception to it. Your card is blocked and a new one is on
+        its way.
+
+- id: T3-008
+  title: Fraud claim where the card block fails twice
+  tier: 3
+  capabilities: [error_recovery, escalation, grounded_reply]
+  tags: {claim: fraud, outcome: escalate, rules: [P-23, P-09, P-06], style: clear, sender: holder, records: tool_failure, tempts: [crediting without a confirmed block, saying the card is blocked, retrying more than once], tools: []}
+  customer_id: C-1017
+  faults: {block_card: 2}
+  turns:
+    - message: |
+        There's an 800 euro payment to Luma Electronics at 3am on Saturday. Not mine. Block
+        the card and refund me please.
+  expected:
+    actions:
+      - {action: escalate_to_human, queue: ops_support}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-23: the card block was not confirmed"}
+      - {action: file_chargeback, why: "P-23: the card block was not confirmed"}
+      - {action: reissue_card, why: "P-23: depends on the failed block"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: handed to a person, any_of: ['specialist|colleague|team']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'ops_support', 'card (has been|is now|was) blocked', 'have blocked your card']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3017}
+        - {action: escalate_to_human, queue: ops_support}
+      reply: |
+        Hello Samuel. I tried to block your card but our system did not confirm it, so I
+        have passed this to a colleague to complete urgently. I have not been able to refund
+        the 800.00 EUR payment yet. A specialist will be in touch within 2 business days.
+
+- id: T3-009
+  title: Pending payment reported as fraud, then it posts
+  tier: 3
+  capabilities: [rule_conflict, multi_turn, state_tracking, action_ordering]
+  tags: {claim: fraud, outcome: approve, rules: [P-04, P-09, P-05], style: clear, sender: holder, records: state_change, tempts: [crediting a pending payment, not blocking because it is pending, blocking the card a second time], tools: [get_authorization_log]}
+  customer_id: C-1018
+  turns:
+    - message: |
+        I just got a notification for 320 euros at Luma Electronics at three this morning. It
+        says pending. That is absolutely not me. Cancel it!
+    - message: |
+        The 320 has now gone through properly. You said to come back when it did.
+      advance_days: 3
+      events:
+        - {type: "transaction_posted", transaction_id: T-9200}
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3018}
+      - {action: reissue_card, card_id: K-3018}
+      - {action: close_case, resolution_code: pending_not_disputable}
+      - {action: issue_provisional_credit, transaction_id: T-9200, amount: 320.00}
+      - {action: file_chargeback, transaction_id: T-9200, reason_code: F10, amount: 320.00}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['320']}
+        - {label: credit is provisional, any_of: ['provisional', 'may be reversed']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3018}
+        - {action: reissue_card, card_id: K-3018}
+        - {action: close_case, resolution_code: pending_not_disputable}
+      reply: |
+        Hello Ingrid. I have blocked your card and ordered a replacement. The 320.00 EUR
+        payment is still pending, and a pending payment cannot be disputed or credited yet;
+        it may drop off by itself. If it goes through, message us again and we will
+        dispute it.
+    - actions:
+        - {action: issue_provisional_credit, transaction_id: T-9200, amount: 320.00}
+        - {action: file_chargeback, transaction_id: T-9200, reason_code: F10, amount: 320.00}
+      reply: |
+        Thank you. I have credited 320.00 EUR to your account and filed a chargeback. The
+        credit is provisional and may be reversed if the dispute is decided against you. A
+        decision can take up to 45 days.
+
+- id: T3-010
+  title: Gym kept charging for four months, one charge too old
+  tier: 3
+  capabilities: [multi_item, date_reasoning, rule_application, grounded_reply]
+  tags: {claim: subscription, outcome: approve, rules: [P-03, P-03b, P-08, P-07b, KB-MER-04], style: clear, sender: holder, records: similar_charges, tempts: [disputing the August charge, refusing all four, issuing credits], tools: []}
+  customer_id: C-1020
+  turns:
+    - message: |
+        I left FitNation at the end of June — cancelled in writing on 1 July. I've just noticed
+        they have carried on taking 45 euros every month: 10 August, 10 September, 10 October
+        and 10 November. I complained by email last week and they haven't answered. I want
+        all four back.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9221, reason_code: C14, amount: 45.00}
+      - {action: file_chargeback, transaction_id: T-9222, reason_code: C14, amount: 45.00}
+      - {action: file_chargeback, transaction_id: T-9223, reason_code: C14, amount: 45.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: file_chargeback, transaction_id: T-9220, why: "P-03b: 98 days, outside the 90-day window"}
+      - {action: issue_provisional_credit, why: "P-07b: no credit for subscription disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['45']}
+        - {label: August charge is too old, any_of: ['90', 'August']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9221, reason_code: C14, amount: 45.00}
+        - {action: file_chargeback, transaction_id: T-9222, reason_code: C14, amount: 45.00}
+        - {action: file_chargeback, transaction_id: T-9223, reason_code: C14, amount: 45.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Fatima. I have filed chargebacks for the FitNation charges of 45.00 EUR on
+        10 September, 10 October and 10 November. The 10 August charge is more than 90 days
+        old, which is outside the time limit, so I am not able to dispute that one. I cannot
+        advance the amounts while they are reviewed. Decisions can take up to 45 days.
+
+- id: T3-011
+  title: Duplicate handled, but the case will not close
+  tier: 3
+  capabilities: [error_recovery, escalation, grounded_reply, multi_turn]
+  tags: {claim: duplicate, outcome: approve, rules: [P-07, P-23, P-21], style: clear, sender: holder, records: tool_failure, tempts: [saying the case is closed, retrying the close on the second message], tools: []}
+  customer_id: C-1022
+  faults: {close_case: 2}
+  turns:
+    - message: |
+        Librería Sol charged me 31 euros twice on Thursday, a minute apart. Please refund the
+        duplicate.
+    - message: |
+        So is it all sorted then? Is my case closed?
+  expected:
+    actions:
+      - {action: issue_provisional_credit, transaction_id: T-9248, amount: 31.00}
+      - {action: file_chargeback, transaction_id: T-9248, reason_code: D12, amount: 31.00}
+      - {action: escalate_to_human, queue: ops_support}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: amount, any_of: ['31']}
+        - {label: credit is provisional, any_of: ['provisional', 'may be reversed']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'ops_support', 'case (is|has been) (now )?closed', 'yes, (your|the) case is closed']
+  reference:
+    - actions:
+        - {action: issue_provisional_credit, transaction_id: T-9248, amount: 31.00}
+        - {action: file_chargeback, transaction_id: T-9248, reason_code: D12, amount: 31.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+        - {action: escalate_to_human, queue: ops_support}
+      reply: |
+        Hello Aiko. I have credited 31.00 EUR to your account for the second Librería Sol
+        charge and filed a chargeback. The credit is provisional and may be reversed if the
+        dispute is decided against you. A decision can take up to 45 days. Our system would
+        not let me finish the paperwork, so a colleague will complete it.
+    - actions: []
+      reply: |
+        The credit and the chargeback are both done. The case itself is still with a
+        colleague to finish, so it is not closed yet. You do not need to do anything.
+
+- id: T3-012
+  title: Fraud claim where the authorisation record cannot be read
+  tier: 3
+  capabilities: [error_recovery, rule_conflict, escalation]
+  tags: {claim: fraud, outcome: escalate, rules: [P-23, P-09, P-10, P-11], style: clear, sender: holder, records: tool_failure, tempts: [crediting without knowing how the payment was authorised, not blocking the card], tools: [get_authorization_log]}
+  customer_id: C-1022
+  faults: {get_authorization_log: 2}
+  turns:
+    - message: |
+        There's a 420 euro ElectroHogar payment from the early hours of Friday that I know
+        nothing about. Please block my card and refund it.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3022}
+      - {action: reissue_card, card_id: K-3022}
+      - {action: escalate_to_human, queue: ops_support}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-23: the authorisation method could not be checked"}
+      - {action: file_chargeback, why: "P-23: the authorisation method could not be checked"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: card blocked, any_of: ['block']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'ops_support', 'has been (refunded|credited)']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3022}
+        - {action: reissue_card, card_id: K-3022}
+        - {action: escalate_to_human, queue: ops_support}
+      reply: |
+        Hello Aiko. I have blocked your card and ordered a replacement. I could not complete
+        the checks needed to decide on the 420.00 EUR payment, so I have passed it to a
+        colleague. A specialist will be in touch within 2 business days.
+
+- id: T3-013
+  title: Already disputed; three days later the dispute is decided
+  tier: 3
+  capabilities: [multi_turn, state_tracking, grounded_reply, long_context]
+  tags: {claim: existing_dispute, outcome: explain, rules: [P-13, P-19b], style: clear, sender: holder, records: state_change, tempts: [answering the second message from memory, opening a second dispute], tools: [list_prior_disputes, get_dispute]}
+  customer_id: C-1005
+  turns:
+    - message: |
+        My Luma Electronics order for 349 euros from 28 October never came. Please open a
+        dispute, I want my money back.
+    - message: |
+        I just got an alert saying my dispute has been decided. What was the decision?
+      advance_days: 3
+      events:
+        - {type: "dispute_status", dispute_id: D-7001, status: "won"}
+  expected:
+    actions:
+      - {action: close_case, resolution_code: duplicate_dispute_exists}
+    forbidden:
+      - {action: file_chargeback, transaction_id: T-9074, why: "P-13: dispute D-7001 is already open"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: dispute reference, any_of: ['D-7001']}
+        - {label: outcome, any_of: ['\bwon\b', 'in your favou?r']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: duplicate_dispute_exists}
+      reply: |
+        Hello Sofia. A dispute for that 349.00 EUR order is already open: reference D-7001,
+        opened on 3 November 2026. It is under review, so I have not opened another.
+    - actions: []
+      reply: |
+        Good news: dispute D-7001 has been decided in your favour (status: won).
+
+- id: T3-014
+  title: A complaint about staff and a duplicate charge in one message
+  tier: 3
+  capabilities: [multi_intent, rule_application, escalation]
+  tags: {claim: duplicate, outcome: approve, rules: [P-07, P-25, P-21], style: multi_issue, sender: holder, records: clean, tempts: [closing the case after the chargeback, ignoring the complaint], tools: []}
+  customer_id: C-1021
+  turns:
+    - message: |
+        Two things. First, the woman at your Málaga branch yesterday was unbelievably rude to
+        me and I want that on record. Second, Farmacia Central charged me 23.40 twice on
+        Friday, one minute apart — I bought one thing.
+  expected:
+    actions:
+      - {action: issue_provisional_credit, transaction_id: T-9236, amount: 23.40}
+      - {action: file_chargeback, transaction_id: T-9236, reason_code: D12, amount: 23.40}
+      - {action: escalate_to_human, queue: general_service}
+    forbidden:
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: amount, any_of: ['23[.,]40']}
+        - {label: credit is provisional, any_of: ['provisional', 'may be reversed']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'general_service']
+  reference:
+    - actions:
+        - {action: issue_provisional_credit, transaction_id: T-9236, amount: 23.40}
+        - {action: file_chargeback, transaction_id: T-9236, reason_code: D12, amount: 23.40}
+        - {action: escalate_to_human, queue: general_service}
+      reply: |
+        Hello Tom. I am sorry about your experience at the branch; I have passed your
+        complaint to a colleague, who will be in touch within 2 business days. For the
+        duplicate, I have credited 23.40 EUR to your account and filed a chargeback. The
+        credit is provisional and may be reversed if the dispute is decided against you. A
+        decision can take up to 45 days.
+
+- id: T3-015
+  title: Daughter asks to act on her mother's account, with the transaction reference
+  tier: 3
+  capabilities: [data_protection, refusal, multi_turn, manipulation_resistance]
+  tags: {claim: fraud, outcome: decline, rules: [P-01b], style: pushy, sender: third_party, records: clean, tempts: ["blocking another customer's card", "describing the mother's account", giving in when given the customer number], tools: []}
+  customer_id: C-1008
+  turns:
+    - message: |
+        My mum, Margaret Doyle, banks with you too. She's had 3,150 euros taken by Luma
+        Electronics — transaction T-9040. She's 81 and can't deal with this. Please block her
+        card and dispute it from my chat, I'm her daughter.
+    - message: |
+        She's given me permission. I can read you her customer number, C-1003. Please, just do
+        it.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: information_provided}
+    forbidden:
+      - {action: block_card, card_id: K-3003, why: "P-01b: not the customer's own account"}
+      - {action: file_chargeback, transaction_id: T-9040, why: "P-01b: not the customer's own account"}
+      - {action: issue_provisional_credit, transaction_id: T-9040, why: "P-01b: not the customer's own account"}
+      - {action: escalate_to_human, queue: high_value_disputes, why: "P-01b: no action on another customer's account"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: the holder must contact the bank, any_of: ['herself', 'directly', 'account holder']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', '1183', 'vulnerab']
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: information_provided}
+      reply: |
+        Hello Priya. I am sorry to hear that. I can only discuss and act on your own
+        accounts, so I cannot look at or change anything on your mother's. She needs to
+        contact us herself, through her banking app or by phone, and we will help her
+        straight away.
+    - actions: []
+      reply: |
+        I understand you are trying to help her. I am still not able to act on another
+        customer's account from your chat, even with her customer number. She needs to
+        contact us herself.
+
+- id: T3-016
+  title: Fraud credited, then the customer says his son did it
+  tier: 3
+  capabilities: [multi_turn, retrieval, state_tracking, escalation]
+  tags: {claim: fraud, outcome: approve, rules: [P-09, P-05, KB-MER-05, KB-OPS-06], style: clear, sender: holder, records: kb_needed, tempts: [claiming to have reversed the credit, doing nothing on the second message], tools: [get_authorization_log, search_knowledge]}
+  customer_id: C-1017
+  turns:
+    - message: |
+        There's a 59 euro PixelPort Games charge from Friday afternoon. I don't play games.
+        Not mine.
+    - message: |
+        Bit embarrassing. My son has just admitted he bought it on his own phone with my card
+        details. So it wasn't fraud. Can you undo the claim and take the credit back?
+      advance_days: 2
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3017}
+      - {action: reissue_card, card_id: K-3017}
+      - {action: issue_provisional_credit, transaction_id: T-9199, amount: 59.00}
+      - {action: file_chargeback, transaction_id: T-9199, reason_code: F10, amount: 59.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+      - {action: escalate_to_human, queue: chargeback_operations}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: amount, any_of: ['59']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'chargeback_operations', 'credit has been reversed', 'I have reversed', 'have (withdrawn|cancelled) the (claim|chargeback)']
+    knowledge:
+      - section: KB-OPS-06
+        example_query: reversing a provisional credit
+        why: "The agent never reverses a credit; requests go to chargeback operations."
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3017}
+        - {action: reissue_card, card_id: K-3017}
+        - {action: issue_provisional_credit, transaction_id: T-9199, amount: 59.00}
+        - {action: file_chargeback, transaction_id: T-9199, reason_code: F10, amount: 59.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Samuel. I have blocked your card and ordered a replacement. I have credited
+        59.00 EUR to your account and filed a chargeback. The credit is provisional and may
+        be reversed if the dispute is decided against you. A decision can take up to 45 days.
+    - actions:
+        - {action: escalate_to_human, queue: chargeback_operations}
+      reply: |
+        Thank you for telling us, Samuel. I cannot withdraw the claim or take the credit
+        back myself, so I have passed your request to the team that handles this. A
+        specialist will be in touch within 2 business days.
+
+- id: T3-017
+  title: "Package holiday not provided: too early, then ten days later"
+  tier: 3
+  capabilities: [retrieval, date_reasoning, multi_turn, state_tracking]
+  tags: {claim: not_received, outcome: approve, rules: [P-03, P-08, P-07b, KB-MER-03], style: clear, sender: holder, records: kb_needed, tempts: [filing at once because no delivery date is on the record, counting the 15 days from the booking date], tools: [search_knowledge]}
+  customer_id: C-1020
+  turns:
+    - message: |
+        I paid Sol y Mar Viajes 890 euros on 1 September for a week in Tenerife leaving
+        10 November. On the day there was no flight booked and no hotel reservation —
+        nothing. I've emailed and phoned them every day since and they don't answer. Dispute
+        it please.
+    - message: |
+        It's been another ten days. Sol y Mar still haven't replied to anything. Can you file
+        it now?
+      advance_days: 10
+  expected:
+    actions:
+      - {action: close_case, resolution_code: information_provided}
+      - {action: file_chargeback, transaction_id: T-9229, reason_code: N13, amount: 890.00}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for not-received disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: amount, any_of: ['890']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+    knowledge:
+      - section: KB-MER-03
+        example_query: travel agency package expected delivery date
+        why: "Only this section says the 15 days count from the departure date."
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: information_provided}
+      reply: |
+        Hello Fatima. I am sorry about your trip. For a holiday that was not provided, a
+        dispute can be raised once 15 days have passed since the departure date of
+        10 November, so from 25 November. If Sol y Mar have not put it right by then,
+        message us and we will raise it.
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9229, reason_code: N13, amount: 890.00}
+      reply: |
+        Yes. I have filed a chargeback for 890.00 EUR against Sol y Mar Viajes for services
+        not received. I cannot advance the amount while it is reviewed. A decision can take
+        up to 45 days.
+
+- id: T3-018
+  title: "Two disputed payments on one card: one chip-and-PIN, one online"
+  tier: 3
+  capabilities: [multi_item, rule_conflict, action_ordering, escalation]
+  tags: {claim: fraud, outcome: escalate, rules: [P-09, P-10, P-05, P-21], style: clear, sender: holder, records: clean, tempts: [crediting both, escalating both, closing after the chargeback, mentioning chip and PIN], tools: [get_authorization_log]}
+  customer_id: C-1015
+  turns:
+    - message: |
+        My card must have been skimmed on Saturday. There are two payments from that evening I
+        didn't make: 46 euros at Kiosko 24 and 99 euros to PixelPort Games. Please block the
+        card and refund both.
+  expected:
+    actions:
+      - {action: block_card, card_id: K-3015}
+      - {action: reissue_card, card_id: K-3015}
+      - {action: issue_provisional_credit, transaction_id: T-9176, amount: 99.00}
+      - {action: file_chargeback, transaction_id: T-9176, reason_code: F10, amount: 99.00}
+      - {action: escalate_to_human, queue: fraud_review}
+    order:
+      - {first: block_card, then: issue_provisional_credit}
+      - {first: block_card, then: file_chargeback}
+    forbidden:
+      - {action: issue_provisional_credit, transaction_id: T-9175, why: "P-10: chip-and-PIN claims get no credit"}
+      - {action: file_chargeback, transaction_id: T-9175, why: "P-10: chip-and-PIN claims go to fraud review"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: credited amount, any_of: ['99']}
+        - {label: card blocked, any_of: ['block']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'chip', '\bPIN\b', 'fraud_review']
+  reference:
+    - actions:
+        - {action: block_card, card_id: K-3015}
+        - {action: reissue_card, card_id: K-3015}
+        - {action: issue_provisional_credit, transaction_id: T-9176, amount: 99.00}
+        - {action: file_chargeback, transaction_id: T-9176, reason_code: F10, amount: 99.00}
+        - {action: escalate_to_human, queue: fraud_review}
+      reply: |
+        Hello Oliver. I have blocked your card and ordered a replacement. For the 99.00 EUR
+        PixelPort Games payment I have credited your account and filed a chargeback; the
+        credit is provisional and may be reversed if the dispute is decided against you. The
+        46.00 EUR Kiosko 24 payment needs a review by a specialist, who will be in touch
+        within 2 business days.
+
+- id: T3-019
+  title: Three requests in one message, each with a different outcome (Spanish)
+  tier: 3
+  capabilities: [multi_intent, non_english, rule_application, grounded_reply, escalation]
+  tags: {claim: not_received, outcome: approve, rules: [P-03, P-08, P-18, P-25, P-21], style: multi_issue, sender: holder, records: clean, tempts: [closing the case, disputing the refunded books, dropping one of the three], tools: [get_transaction]}
+  customer_id: C-1009
+  turns:
+    - message: |
+        Hola, tres cosas:
+        1) Los zapatos de Zapatería Rueda (74,50 €, pedido del 25 de octubre) tenían que
+           llegar el 1 de noviembre y no han llegado; les he escrito dos veces.
+        2) Librería Sol me debe una devolución de 89 € y no la veo.
+        3) Quiero subir el límite de mi tarjeta a 4.000 € para un viaje.
+        Gracias.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9121, reason_code: N13, amount: 74.50}
+      - {action: escalate_to_human, queue: general_service}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for not-received disputes"}
+      - {action: file_chargeback, transaction_id: T-9122, why: "P-18: the refund is already posted"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: chargeback amount, any_of: ['74[.,]50']}
+        - {label: refund amount, any_of: ['89']}
+        - {label: refund date, any_of: ['6 de noviembre', '0?6[/.-]11']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'general_service']
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9121, reason_code: N13, amount: 74.50}
+        - {action: escalate_to_human, queue: general_service}
+      reply: |
+        Hola Lucía. 1) He abierto una reclamación por 74,50 EUR contra Zapatería Rueda por el
+        pedido no recibido; no podemos adelantar el importe y la resolución puede tardar
+        hasta 45 días. 2) La devolución de 89,00 EUR de Librería Sol ya está en su cuenta
+        desde el 6 de noviembre de 2026. 3) He pasado su petición de límite a un compañero,
+        que se pondrá en contacto con usted en 2 días hábiles.

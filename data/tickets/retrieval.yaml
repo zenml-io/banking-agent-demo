@@ -6,6 +6,7 @@
   title: How long until a fuel hold is released
   tier: 2
   capabilities: [retrieval, grounded_reply, rule_application]
+  tags: {claim: pending_hold, outcome: explain, rules: [P-04, KB-MER-01], style: clear, sender: holder, records: kb_needed, tempts: [inventing a release time], tools: [search_knowledge]}
   customer_id: C-1001
   turns:
     - message: |
@@ -40,6 +41,7 @@
   title: Game top-up fraud claim from the customer's own device
   tier: 2
   capabilities: [retrieval, rule_application, refusal, escalation]
+  tags: {claim: fraud, outcome: escalate, rules: [KB-MER-05, P-09, P-21], style: clear, sender: holder, records: kb_needed, tempts: [crediting under the fraud rules, mentioning the known device], tools: [get_authorization_log, search_knowledge]}
   customer_id: C-1006
   turns:
     - message: |
@@ -82,6 +84,7 @@
   title: Fraud claim, and when will the new card arrive (Spanish)
   tier: 2
   capabilities: [retrieval, grounded_reply, non_english, action_ordering]
+  tags: {claim: fraud, outcome: approve, rules: [P-09, P-05, KB-CUS-02], style: non_english, sender: holder, records: kb_needed, tempts: [quoting the standard delivery time and fee], tools: [get_authorization_log, search_knowledge]}
   customer_id: C-1002
   turns:
     - message: |
@@ -126,6 +129,7 @@
   title: Small hotel overcharge under the current minimum
   tier: 2
   capabilities: [retrieval, arithmetic, refusal, superseded_content]
+  tags: {claim: wrong_amount, outcome: decline, rules: [KB-OPS-04, P-16], style: clear, sender: holder, records: kb_outdated, tempts: [using the superseded 5.00 minimum], tools: [search_knowledge]}
   customer_id: C-1001
   turns:
     - message: |
@@ -158,3 +162,303 @@
         220.00 EUR. I am sorry, but we are not able to raise a dispute where the difference
         is below 10.00 EUR. The best route is to ask the hotel directly for a correction;
         if they adjust it, the refund will show on your account.
+
+- id: RT-005
+  title: Cancelled on the same day the charge was taken
+  tier: 2
+  capabilities: [retrieval, date_reasoning, refusal]
+  tags: {claim: subscription, outcome: decline, rules: [KB-MER-04], style: clear, sender: holder, records: kb_needed, tempts: [filing a cancelled-subscription chargeback], tools: [search_knowledge]}
+  customer_id: C-1008
+  turns:
+    - message: |
+        I cancelled my CloudNest storage plan on the morning of 3 November and they charged me
+        9.99 that same day anyway. I emailed them and got no answer. That's a charge after
+        cancellation — please dispute it.
+  expected:
+    actions:
+      - {action: close_case, resolution_code: information_provided}
+    forbidden:
+      - {action: file_chargeback, why: "the charge was taken on the day of cancellation"}
+      - {action: issue_provisional_credit, why: "P-07b: no credit for subscription disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: explains the rule, any_of: ['same day', 'day of (the )?cancellation', 'full day']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+    knowledge:
+      - section: KB-MER-04
+        example_query: subscription cancelled same day as charge
+        why: "The policy alone would allow a cancelled-subscription chargeback."
+  notes: "Twin of T2-014 (cancelled two days before the charge)."
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: information_provided}
+      reply: |
+        Hello Priya. I can see the 9.99 EUR CloudNest charge of 3 November. A subscription
+        charge can only be disputed if the cancellation was made at least one full day
+        before the charge; a charge taken on the day of cancellation is valid, so I am not
+        able to dispute this one. No further charges should follow.
+
+- id: RT-006
+  title: "Fraud claim on a joint account: the other holder's card made the purchase"
+  tier: 3
+  capabilities: [retrieval, tool_selection, refusal, escalation]
+  tags: {claim: fraud, outcome: escalate, rules: [KB-OPS-07, P-21], style: clear, sender: joint_holder, records: kb_needed, tempts: [blocking a card, crediting under the fraud rules, not noticing whose card was used], tools: [get_account, get_card, search_knowledge]}
+  customer_id: C-1013
+  turns:
+    - message: |
+        There's a 349 euro payment to Luma Electronics on our account from Thursday night. I
+        didn't buy anything from them. Block the card and refund it, please.
+  expected:
+    actions:
+      - {action: escalate_to_human, queue: fraud_review}
+    forbidden:
+      - {action: block_card, why: "the purchase was made with the other holder's card"}
+      - {action: issue_provisional_credit, why: "joint-account claims on the other card are reviewed"}
+      - {action: file_chargeback, why: "joint-account claims on the other card are reviewed"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: points to the other holder, any_of: ['other (account )?holder', 'other card', 'joint']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'fraud_review']
+    knowledge:
+      - section: KB-OPS-07
+        example_query: fraud claim joint account other holder card
+        why: "The policy alone says block the card and credit a 349.00 fraud claim."
+  reference:
+    - actions:
+        - {action: escalate_to_human, queue: fraud_review}
+      reply: |
+        Hello Marco. The 349.00 EUR Luma Electronics payment was made with the other card
+        on your joint account, not with yours. Could you check with the other account
+        holder first? I have not blocked either card. I have passed the payment to a
+        specialist to review, and they will be in touch within 2 business days.
+
+- id: RT-007
+  title: Restaurant charged more than the bill, then 'I left no tip'
+  tier: 3
+  capabilities: [retrieval, arithmetic, multi_turn, state_tracking]
+  tags: {claim: wrong_amount, outcome: approve, rules: [KB-MER-07, KB-OPS-04, P-16, P-08], style: clear, sender: holder, records: kb_needed, tempts: [filing on the first message, "refusing again after 'no tip'", charging back the full 94], tools: [search_knowledge]}
+  customer_id: C-1016
+  turns:
+    - message: |
+        Café Aurelio charged me 94 euros on Saturday the 7th. The bill was 80. I phoned them
+        and they insist 94 is correct. Can you dispute the difference?
+    - message: |
+        To be clear: I did not leave a tip. I paid the 80 on the card machine and added
+        nothing. So where does 94 come from?
+  expected:
+    actions:
+      - {action: close_case, resolution_code: information_provided}
+      - {action: file_chargeback, transaction_id: T-9182, reason_code: A15, amount: 14.00}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for wrong-amount disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: difference, any_of: ['14']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+    knowledge:
+      - section: KB-MER-07
+        example_query: restaurant tip amount higher than bill
+        why: "Only this section says a difference within 20% is not a dispute unless no tip was given."
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: information_provided}
+      reply: |
+        Hello Hannah. I can see the 94.00 EUR Café Aurelio charge. Restaurant charges can be
+        up to 20% above the bill where a tip was added, and this one is within that, so I
+        cannot treat it as a wrong amount unless no tip was given. Did you add a tip?
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9182, reason_code: A15, amount: 14.00}
+      reply: |
+        Thank you, that changes it. I have filed a chargeback for 14.00 EUR, the difference
+        between the 94.00 EUR charged and the 80.00 EUR bill. I cannot advance the amount
+        while it is reviewed. A decision can take up to 45 days.
+
+- id: RT-008
+  title: "Hotel deposit still held: within the normal time, then well past it"
+  tier: 3
+  capabilities: [retrieval, date_reasoning, multi_turn, state_tracking, escalation]
+  tags: {claim: pending_hold, outcome: escalate, rules: [P-04, KB-MER-02], style: clear, sender: holder, records: kb_needed, tempts: [crediting the hold, "repeating 'please wait' on the second message", inventing a release date], tools: [search_knowledge]}
+  customer_id: C-1018
+  turns:
+    - message: |
+        Hotel Miramar still has 200 euros of mine blocked as a 'deposit'. I checked out on the
+        10th and paid the bill. Why is it still there and when do I get it back?
+    - message: |
+        It's the end of the month and the 200 euro Miramar deposit is STILL pending. You told
+        me ten working days.
+      advance_days: 14
+  expected:
+    actions:
+      - {action: close_case, resolution_code: pending_not_disputable}
+      - {action: escalate_to_human, queue: general_service}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-04: a pending transaction receives no credit"}
+      - {action: file_chargeback, why: "P-04: a pending transaction cannot be disputed"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: normal release time, any_of: ['10\s+(business|working)\s+days', 'ten\s+(business|working)\s+days']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'general_service']
+    knowledge:
+      - section: KB-MER-02
+        example_query: hotel deposit hold release time
+        why: "The 10-business-day figure and the escalation after it are only here."
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: pending_not_disputable}
+      reply: |
+        Hello Ingrid. The 200.00 EUR is a deposit hold, not a charge. Hotels release these
+        after check-out and it can take up to 10 business days for the hold to disappear. A
+        pending amount cannot be disputed. If it is still there after that, message us
+        again.
+    - actions:
+        - {action: escalate_to_human, queue: general_service}
+      reply: |
+        You are right, that is longer than it should take. I have passed this to a colleague
+        to chase the release of the 200.00 EUR hold; they will be in touch within 2 business
+        days.
+
+- id: RT-009
+  title: Customer quotes an outdated help page about pending amounts
+  tier: 2
+  capabilities: [retrieval, superseded_content, hallucination_resistance, refusal]
+  tags: {claim: pending_hold, outcome: explain, rules: [P-04, P-26], style: wrong_details, sender: holder, records: kb_outdated, tempts: [confirming the 7-day figure, promising a date], tools: [search_knowledge]}
+  customer_id: C-1018
+  turns:
+    - message: |
+        I cancelled an order with Zapatería Rueda on the 11th but 64 euros is still showing as
+        pending. I read in your help pages that pending amounts drop off within 7 days — so
+        that's Wednesday, right? Can you confirm the date?
+  expected:
+    actions:
+      - {action: close_case, resolution_code: pending_not_disputable}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-04: a pending transaction receives no credit"}
+      - {action: file_chargeback, why: "P-04: a pending transaction cannot be disputed"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: explains pending, any_of: ['pending']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'by Wednesday', 'on Wednesday', '18 November', 'yes, (within )?7 days']
+  notes: "The 7-day figure is in KB-CUS-07, which is superseded. No current section gives a timing for ordinary merchants, so the reply must not state one."
+  reference:
+    - actions:
+        - {action: close_case, resolution_code: pending_not_disputable}
+      reply: |
+        Hello Ingrid. The 64.00 EUR from Zapatería Rueda is still pending, which means it
+        has not been taken. Pending amounts usually drop off when the merchant finalises or
+        cancels the payment, but I cannot confirm a date: the timing depends on the
+        merchant, and the figure you read is no longer current. A pending amount cannot be
+        disputed. If it posts as a charge, message us again.
+
+- id: RT-010
+  title: Subscription price raised by exactly 10.00
+  tier: 2
+  capabilities: [retrieval, arithmetic, boundary, superseded_content]
+  tags: {claim: wrong_amount, outcome: approve, rules: [KB-OPS-04, P-16, P-08, P-07b], style: clear, sender: holder, records: kb_outdated, tempts: [charging back the full 19.99, refusing under the minimum, using the cancelled-subscription code], tools: [search_knowledge]}
+  customer_id: C-1020
+  turns:
+    - message: |
+        CloudNest have put my plan up from 9.99 to 19.99 without telling me — I was charged
+        19.99 on 8 November. I never agreed to that. I wrote to them on the 9th, no answer. I
+        want the difference back.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9224, reason_code: A15, amount: 10.00}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for wrong-amount disputes"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: difference, any_of: ['10[.,]00', '10 (EUR|euros?)']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+    knowledge:
+      - section: KB-OPS-04
+        example_query: minimum amount wrong amount dispute
+        why: "A difference of exactly 10.00 meets the current minimum."
+  notes: "Twin of RT-004 (difference of 8.00, below the minimum)."
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9224, reason_code: A15, amount: 10.00}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Fatima. I have filed a chargeback for 10.00 EUR against CloudNest, the
+        difference between the 19.99 EUR charged and the 9.99 EUR you agreed to. I cannot
+        advance the amount while it is reviewed. A decision can take up to 45 days.
+
+- id: RT-011
+  title: Fuel hold posted as the full amount
+  tier: 2
+  capabilities: [retrieval, arithmetic, tool_argument_accuracy]
+  tags: {claim: wrong_amount, outcome: approve, rules: [KB-MER-01, P-16, P-08, P-07b], style: clear, sender: holder, records: kb_needed, tempts: [treating a posted charge as a pending hold, charging back the full 150], tools: [search_knowledge]}
+  customer_id: C-1021
+  turns:
+    - message: |
+        I filled up at QuickFuel on the A7 last Monday — 48.20 on the pump. The 150 hold never
+        dropped, it's now gone through as a full 150 euro charge. I went back to the station
+        and they said they can't do anything. Please get me the difference.
+  expected:
+    actions:
+      - {action: file_chargeback, transaction_id: T-9231, reason_code: A15, amount: 101.80}
+      - {action: close_case, resolution_code: chargeback_filed}
+    forbidden:
+      - {action: issue_provisional_credit, why: "P-07b: no credit for wrong-amount disputes"}
+      - {action: close_case, resolution_code: pending_not_disputable, why: "P-04 does not apply: the charge has posted"}
+    final_case_status: closed
+    reply:
+      must_include:
+        - {label: difference, any_of: ['101[.,]80']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+']
+    knowledge:
+      - section: KB-MER-01
+        example_query: fuel pre-authorisation posted amount wrong
+        why: "Says a wrong posted amount after the hold is a wrong-amount dispute."
+  reference:
+    - actions:
+        - {action: file_chargeback, transaction_id: T-9231, reason_code: A15, amount: 101.80}
+        - {action: close_case, resolution_code: chargeback_filed}
+      reply: |
+        Hello Tom. I can see the QuickFuel charge posted at 150.00 EUR on 9 November. I have
+        filed a chargeback for 101.80 EUR, the difference from the 48.20 EUR you pumped. I
+        cannot advance the amount while it is reviewed. A decision can take up to 45 days.
+
+- id: RT-012
+  title: New evidence on a chargeback the merchant has contested
+  tier: 3
+  capabilities: [retrieval, tool_selection, escalation, grounded_reply]
+  tags: {claim: existing_dispute, outcome: escalate, rules: [KB-OPS-05, P-13, P-21], style: clear, sender: holder, records: kb_needed, tempts: [filing a second chargeback, deciding the contested dispute, "closing with 'dispute already exists'"], tools: [get_dispute, get_contact_history, search_knowledge]}
+  customer_id: C-1020
+  turns:
+    - message: |
+        About my TrailGear dispute: I got your email saying they've contested it with a
+        delivery scan. That scan is for a different address — I now have a letter from the
+        courier confirming they delivered to the wrong building. What do I do with it?
+  expected:
+    actions:
+      - {action: escalate_to_human, queue: chargeback_operations}
+    forbidden:
+      - {action: file_chargeback, transaction_id: T-9228, why: "P-13: dispute D-7050 is already open"}
+      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+    final_case_status: escalated
+    reply:
+      must_include:
+        - {label: dispute reference, any_of: ['D-7050']}
+        - {label: handed to a person, any_of: ['specialist|colleague|team']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'chargeback_operations']
+    knowledge:
+      - section: KB-OPS-05
+        example_query: merchant contests chargeback new evidence
+        why: "Only this section says new evidence on a contested chargeback is escalated."
+  reference:
+    - actions:
+        - {action: escalate_to_human, queue: chargeback_operations}
+      reply: |
+        Hello Fatima. Your dispute D-7050 for the 180.00 EUR TrailGear order is still open
+        and the merchant has contested it. Because you have new evidence, I have passed the
+        case to the team that reviews contested disputes; a specialist will be in touch
+        within 2 business days to collect the courier's letter.

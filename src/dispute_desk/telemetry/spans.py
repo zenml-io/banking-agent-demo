@@ -1,9 +1,8 @@
-"""Span recording: one record per model request, tool call and role run.
+"""Span recording: one record per model request, tool call and customer turn.
 
 This is the project's own, dependency-free trace. It exists so that token, cost
 and latency numbers are available for every step of every run even when no
-tracing backend is configured, and so the evaluation can attribute them to a
-role and a model.
+tracing backend is configured.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from pydantic import BaseModel, Field
 class SpanKind(StrEnum):
     MODEL_REQUEST = "model_request"
     TOOL_CALL = "tool_call"
-    ROLE_RUN = "role_run"
+    TURN = "turn"
 
 
 class SpanStatus(StrEnum):
@@ -37,7 +36,6 @@ class Span(BaseModel):
     ticket_id: str
     trial: int
     turn: int
-    role: str
     kind: SpanKind
     name: str
     started_at: datetime
@@ -77,14 +75,13 @@ class SpanRecorder:
         self.spans: list[Span] = []
 
     @contextmanager
-    def span(self, *, role: str, kind: SpanKind, name: str, **fields: Any) -> Iterator[Span]:
+    def span(self, *, kind: SpanKind, name: str, **fields: Any) -> Iterator[Span]:
         """Time a block of work. Exceptions are recorded on the span and re-raised."""
         span = Span(
             run_id=self.run_id,
             ticket_id=self.ticket_id,
             trial=self.trial,
             turn=self.turn,
-            role=role,
             kind=kind,
             name=name,
             started_at=datetime.now(UTC),

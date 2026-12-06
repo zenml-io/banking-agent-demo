@@ -37,7 +37,6 @@ async def search_knowledge(ctx: Ctx, query: str, top_k: int = 3) -> KnowledgeSea
     deps.retrievals.append(
         RetrievalEvent(
             turn=deps.turn,
-            role=deps.role.value,
             kind="search",
             query=query,
             section_ids=[h.section.id for h in hits],
@@ -73,7 +72,6 @@ async def read_knowledge_section(ctx: Ctx, section_id: str) -> KnowledgeResult |
     deps.retrievals.append(
         RetrievalEvent(
             turn=deps.turn,
-            role=deps.role.value,
             kind="read",
             query=section_id,
             section_ids=[section.id],

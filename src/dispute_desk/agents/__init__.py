@@ -1,3 +1,4 @@
-from dispute_desk.agents.factory import ENTRY_KINDS, OUTPUT_TYPES, build_agent, instructions_for
+from dispute_desk.agents.factory import AGENT_NAME, build_agent, instructions
+from dispute_desk.agents.outputs import Resolution
 
-__all__ = ["ENTRY_KINDS", "OUTPUT_TYPES", "build_agent", "instructions_for"]
+__all__ = ["AGENT_NAME", "Resolution", "build_agent", "instructions"]

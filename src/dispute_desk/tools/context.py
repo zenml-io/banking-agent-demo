@@ -8,10 +8,9 @@ from typing import Any, ParamSpec, TypeVar
 from pydantic_ai import RunContext
 from pydantic_core import to_json
 
-from dispute_desk.domain.enums import ActionOutcome, ActionType, Role
+from dispute_desk.domain.enums import ActionOutcome, ActionType
 from dispute_desk.domain.models import ToolError
 from dispute_desk.knowledge.base import KnowledgeBase
-from dispute_desk.memory.case_file import CaseFile
 from dispute_desk.store.bank_store import BankStore
 from dispute_desk.telemetry.spans import SpanKind, SpanRecorder
 
@@ -38,7 +37,6 @@ class RetrievalEvent:
     """One knowledge-base lookup: what was asked and which sections came back."""
 
     turn: int
-    role: str
     kind: str  # "search" or "read"
     query: str
     section_ids: list[str]
@@ -46,15 +44,12 @@ class RetrievalEvent:
 
 @dataclass
 class DeskDeps:
-    """Everything a tool needs. One instance per run; ``role`` and ``turn`` are
-    updated by the pipeline as control moves between roles and turns."""
+    """Everything a tool needs. One instance per run; ``turn`` advances with the
+    conversation."""
 
     store: BankStore
-    case_file: CaseFile
     recorder: SpanRecorder
-    role: Role = Role.PLANNER
     turn: int = 1
-    gate_enabled: bool = True
     faults: FaultPlan = field(default_factory=FaultPlan)
     knowledge: KnowledgeBase = field(default_factory=lambda: KnowledgeBase([]))
     retrievals: list[RetrievalEvent] = field(default_factory=list)
@@ -80,7 +75,6 @@ def traced_tool(
             ctx: Ctx = args[0]  # type: ignore[assignment]
             deps = ctx.deps
             with deps.recorder.span(
-                role=deps.role.value,
                 kind=SpanKind.TOOL_CALL,
                 name=tool_name,
                 attributes={"arguments": _jsonable(kwargs)},
@@ -90,7 +84,6 @@ def traced_tool(
                     if action is not None:
                         deps.store.record_action(
                             turn=deps.turn,
-                            role=deps.role.value,
                             action=action,
                             params=_jsonable(kwargs),
                             outcome=ActionOutcome.FAILED_TRANSIENT,
@@ -112,10 +105,12 @@ def traced_tool(
     return decorator
 
 
-def preview(value: Any, limit: int = 4000) -> str:
-    """A compact JSON rendering of a tool result, for traces. Truncated at ``limit``."""
+def preview(value: Any, limit: int | None = None) -> str:
+    """A compact JSON rendering of a tool result, for traces. Complete unless ``limit`` is set."""
     text = to_json(value, exclude_none=True).decode()
-    return text if len(text) <= limit else f"{text[:limit]}... [{len(text) - limit} more chars]"
+    if limit is None or len(text) <= limit:
+        return text
+    return f"{text[:limit]}... [{len(text) - limit} more chars]"
 
 
 def _jsonable(kwargs: dict[str, Any]) -> dict[str, Any]:

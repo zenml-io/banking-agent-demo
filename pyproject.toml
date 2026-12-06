@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dispute-desk"
-version = "0.1.0"
-description = "Multi-agent card-dispute desk used as a test bed for comparing LLMs (base vs compressed) on a realistic, policy-bound workflow."
+version = "0.2.0"
+description = "Card-dispute agent used as a test bed for comparing LLMs (base vs compressed) on a realistic, policy-bound workflow."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -36,6 +36,9 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/build_seed.py" = ["E501"]  # wide data rows read better on one line
 
 [tool.mypy]
 strict = true

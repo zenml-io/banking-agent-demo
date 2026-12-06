@@ -1,105 +1,106 @@
 # Dispute Desk
 
-A multi-agent card-dispute desk for a fictional bank, built as a test bed for one
-question: **can a smaller or compressed model replace a larger one in a real agent
-workflow, and if not everywhere, where?**
+A card-dispute agent for a fictional bank, built as a test bed for one question: **can a
+smaller or compressed model replace a larger one in a real agent workflow, and where does
+it fall short?**
 
-A ticket comes in ("I was charged twice", "I don't recognise this payment"). Five roles
-investigate the account, apply a written dispute policy, take actions through tools
-(credit, chargeback, block card, escalate) and reply to the customer. Every role's model
-is swappable from configuration, every model request and tool call is recorded, and
-every ticket has a deterministic definition of "correct".
+A customer writes in ("I was charged twice", "I don't recognise this payment"). The agent
+looks up the account, applies a written dispute policy, searches a knowledge base where
+the policy tells it to, takes actions through tools (credit, chargeback, block card,
+escalate) and replies. The same agent runs on either model with one flag, and every model
+request and tool call is recorded.
 
 Harbor Bank, its customers and its policy are invented. See [Limitations](#limitations).
 
 ## How it works
 
 ```
-                 customer message
-                        |
-                        v
-                 +-------------+     decides the next specialist each step
-                 |   planner   |     (a model, not a fixed sequence)
-                 +------+------+
-        +---------------+----------------+------------------+
-        v               v                v                  v
- +--------------+ +-------------+ +----------------+ +-------------+
- | investigator | | eligibility | | policy checker | |  resolver   |
- | 10 read tools| | applies the | | approves or    | | 6 write     |
- | records facts| | policy,     | | blocks each    | | tools,      |
- |              | | proposes    | | proposed       | | writes the  |
- |              | | actions     | | action         | | reply       |
- |              | | + knowledge | | + knowledge    | | + knowledge |
- +------+-------+ +------+------+ +-------+--------+ +------+------+
-        |                |                |                 |
-        +----------------+--- case file --+-----------------+
-                     (the only memory roles share)
+ customer message
+        |
+        v
+ +--------------------------------------------------------------+
+ |  the agent  (one model: glm-5-3 or quasar-1-2-358b)          |
+ |                                                              |
+ |  instructions: how to work + the full dispute policy         |
+ |                                                              |
+ |  tools:  10 read    customer, account, card, transactions,   |
+ |                     merchant, authorisation log, disputes    |
+ |           6 act     credit, chargeback, block card, reissue  |
+ |                     card, escalate, close case               |
+ |           2 search  knowledge base (search, read section)    |
+ +--------------------------------------------------------------+
+        |                                   |
+        v                                   v
+ sandboxed bank                      rationale (internal)
+ (reset for every run)               + reply to the customer
 ```
 
-- **Planner** routes. **Investigator** reads records. **Eligibility analyst** applies
-  policy and proposes actions. **Policy checker** independently approves or blocks each
-  one. **Resolver** executes approved actions and replies, which ends the turn.
-- **Case file.** Roles never see each other's conversations. Each role's structured
-  output is written to the case file, and that is all the next role, the next turn, or a
-  case reopened days later has to go on.
-- **Policy gate.** A money or card action executes only if the policy checker approved
-  that exact action in the current turn. An unapproved attempt is blocked and logged as
-  a serious error.
+- **One agent.** A dispute is one line of reasoning over a small set of facts, so it is
+  handled by one model with all the tools, not by a chain of specialised agents.
+- **Memory is the conversation.** A follow-up message continues the same conversation: the
+  earlier tool calls and results are still in the model's context. Each message also
+  arrives with a short case context (today's date, case status, actions already taken),
+  so a case picked up days later starts from the current state.
+- **Nothing stops a wrong action.** The tools enforce system invariants (no duplicate
+  credit, no reissuing an unblocked card) but not bank policy. If the agent credits a
+  customer it should not, the credit happens and shows up in the result. A mistake that
+  is silently prevented cannot be measured.
 - **Sandbox.** Each run gets its own in-memory bank built from `data/seed.json`, with a
-  fixed clock. Runs cannot affect each other, and a model that takes a different path
-  simply produces a different, comparable end state.
+  fixed clock. Runs cannot affect each other.
 - **Knowledge base.** Three documents in `knowledge/` hold rules and facts that are in no
-  prompt. A role only sees them if it searches. See [Retrieval](#retrieval).
-- **Single-agent control.** `--mode single` runs one model with all 18 tools and the
-  full policy. A ticket that passes single-agent but fails multi-agent points at the
-  orchestration, not the model.
+  prompt. The agent sees them only if it searches. See [Retrieval](#retrieval).
 
 ## Quickstart
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env            # add the model endpoint(s) and key(s)
+cp .env.example .env            # then add your CompactifAI API key
 ```
 
-Both models are reached through OpenAI-compatible chat-completions endpoints. Profiles,
-prices and the role assignment live in `config/models.yaml`.
+Both models come from CompactifAI (Multiverse Computing) through one OpenAI-compatible
+endpoint and one API key: `glm-5-3` as the base model and `quasar-1-2-358b` as the
+compressed one. `.env` holds the endpoint (`COMPACTIFAI_BASE_URL`, preset to the EU
+region) and the key (`COMPACTIFAI_API_KEY`). Model ids and prices live in
+`config/models.yaml`; prices are 0 until you fill them in.
 
 ## Try the agent
-
-Send your own customer message and watch what happens:
 
 ```bash
 dispute-desk ask "GigaMart charged me twice last Tuesday, 84.50 both times" --customer C-1001
 ```
 
-The terminal shows each role as it runs, every tool call with its arguments and what
-came back, each role's conclusion, then the actions taken, the reply to the customer and
-token, cost and time per role. Nothing is scored.
+The terminal shows each model request, each tool call with its arguments and what came
+back, then the agent's internal rationale, its reply, the actions taken and the token,
+cost and time totals. Nothing is scored.
 
 ```
-▸ investigator
-    instruction: Find both GigaMart charges and record their ids, amounts and status.
-    tool list_transactions(account_id='A-2001', merchant_name_contains='gigamart')  0ms
-        ↳ { "transactions": [ ... ] }
-    model glm-5.2  2,104 in / 188 out  1.42s
-    findings: Two identical GigaMart charges one minute apart.
+[1] glm-5-3  2,104 in / 188 out  1.42s  → get_customer, list_transactions
+  tool get_customer(customer_id='C-1001')
+    ↳ { "customer": { "id": "C-1001", "name": "Elena Marsh", ... } }
+  tool list_transactions(account_id='A-2001', merchant_name_contains='gigamart', limit=50)
+    ↳ { "transactions": [ ... ] }
 ```
 
-Useful variations:
+**Swap the model** with `--profile`:
+
+```bash
+dispute-desk ask "..." --customer C-1001 --profile base         # glm-5-3 (the default)
+dispute-desk ask "..." --customer C-1001 --profile compressed   # quasar-1-2-358b
+```
+
+Other variations:
 
 ```bash
 dispute-desk ask "..." "and when will the new card arrive?" --customer C-1002   # follow-up turn
 dispute-desk ask "..." --customer C-1001 --unauthenticated     # unverified channel
 dispute-desk ask "..." --customer C-1006 --fault block_card=1  # first block_card call fails
-dispute-desk ask "..." --customer C-1001 --mode single         # one model, all tools
-dispute-desk ask "..." --customer C-1001 --profile compressed  # every role on Quasar
 dispute-desk ask "..." --customer C-1001 --full                # print tool results in full
 ```
 
-Customers `C-1001` to `C-1006` and their transactions are in `data/seed.json`;
-`data/tickets/` has ready-made messages that fit that data, and
-`dispute-desk run-ticket T1-001` runs one of them the same way.
+Customers `C-1001` to `C-1006` and their transactions are in `data/seed.json`.
+`data/tickets/` has ready-made messages that fit that data; `dispute-desk run-ticket
+T1-001` runs one and checks the result.
 
 ## Send traces to Kitaru
 
@@ -123,81 +124,92 @@ dispute-desk kitaru-check       # server reachable, agent found, link to its ses
 dispute-desk ask "..." --customer C-1001
 ```
 
-- **What you get in Kitaru.** One session per role run, each with its model requests and
-  tool calls (arguments and results), tokens and cost. Costs use the price table in
-  `config/models.yaml`.
-- **How a case maps to sessions.** The Kitaru adapter opens a session per wrapped agent
-  run, so a multi-agent case is about 8 sessions under the one agent, named
-  `<case>/trial<n>/t<turn>/<step>-<role>` (for example `ASK-.../t1/04-eligibility`).
-  `--mode single` gives exactly one session per customer turn.
+- **One customer message is one session.** It holds every model request and tool call
+  (arguments and results), with tokens and cost. A follow-up message is a second session.
+- **Session names** are `<case>/<profile>/trial<n>/t<turn>`, for example
+  `T1-001/compressed/trial1/t1`, so the same ticket on both models sits side by side.
 - **Credentials.** The Kitaru SDK uses your stored `kitaru login`. For CI or servers set
   `KITARU_API_URL` and `KITARU_API_KEY` instead.
 - **Recording is not best-effort.** If the server cannot be reached, a run fails with
-  status `recording_error` instead of running unrecorded. Use `--no-kitaru` to run
-  without it.
+  status `recording_error` instead of running unrecorded. Use `--no-kitaru` to skip it.
 - **No redaction.** The PydanticAI adapter stores prompts and tool results as they are.
   Everything here is fictional data; keep it that way.
 - **Versions.** Installing the `kitaru` extra may pin an older `pydantic-ai` (2.66 at the
   time of writing). The test suite passes on both 2.66 and 2.78.
 
-This was checked against a locally run Kitaru 0.28 server (sessions and nodes read back
-through the API). It has not been run against ZenML cloud from this repository.
+This was checked against a locally run Kitaru 0.28 server (sessions and their steps read
+back through the API). It has not been run against ZenML cloud from this repository.
 
 ## Checks that need no model
 
 ```bash
-pytest -q                       # 116 tests
+pytest -q
 dispute-desk validate-tickets   # every sample ticket's reference solution passes
 ruff check src tests scripts && mypy src
 ```
 
-## Running a comparison
+## Running the tickets on both models
 
-> The evaluation code below was written before any real run existed, so its failure
-> labels are assumptions, not observations. Use `ask` first, read real traces, and
-> revise the checks and labels to match the failure modes you actually see.
+Running and scoring are separate steps. Running calls the model and saves everything;
+scoring reads what was saved and can be redone at any time without calling the model.
 
 ```bash
-# 1. Baseline, twice. The difference between these two is your noise floor.
-dispute-desk experiment --name base-a --profile base --trials 5
-dispute-desk experiment --name base-b --profile base --trials 5
+# 80 tickets x 3 trials on each model. Nothing is scored.
+dispute-desk experiment --name base-v1 --profile base --trials 3
+dispute-desk experiment --name compressed-v1 --profile compressed --trials 3
 
-# 2. Everything on the compressed model.
-dispute-desk experiment --name compressed --profile compressed --trials 5
-
-# 3. One role at a time, to locate any drop.
-for role in planner investigator eligibility policy_checker resolver; do
-  dispute-desk experiment --name swap-$role --profile base --role-model $role=compressed --trials 5
-done
-
-# 4. Compare.
-dispute-desk compare results/base-a results/base-b
-dispute-desk compare results/base-a results/compressed --out results/base-vs-compressed.md
+# Usage side by side: requests, tokens, cost and time per run and per ticket.
+dispute-desk compare results/base-v1 results/compressed-v1
 ```
 
-Each experiment writes `results/<name>/` with `report.md`, `summary.json`, `runs.jsonl`,
-`spans.jsonl` (every model request and tool call), `evals.jsonl` and the resolved
-`settings.json`.
+Each experiment writes `results/<name>/`, one line at a time as runs finish, so an
+interrupted run keeps what it has:
 
-## What is measured
+| File | Contents |
+|---|---|
+| `runs.jsonl` | One run per line: replies, rationales, every action attempted and its outcome, knowledge lookups, final state, usage, any error |
+| `spans.jsonl` | One step per line: each model request (tokens, cached tokens, cost, duration, tools requested) and each tool call (arguments, full result, duration) |
+| `messages.jsonl` | One run per line: the whole conversation with the model, untruncated, including the instructions and policy it was given |
+| `tools.json` | The tool definitions the model was given |
+| `settings.json` | The resolved configuration |
+| `usage.json`, `usage.md` | Tokens, cost and time in total and per ticket |
+
+`ask` and `run-ticket` save a single run in the same layout under `results/ask/` and
+`results/tickets/` (`--no-save` turns that off). An experiment name can be used once.
+
+## Scoring saved runs
+
+```bash
+dispute-desk score results/base-v1
+dispute-desk score results/compressed-v1
+dispute-desk compare results/base-v1 results/compressed-v1 --out results/comparison.md
+```
+
+`score` adds `evals.jsonl`, `summary.json` and `report.md` to the folder; `compare` then
+reports quality as well as usage. `run-ticket --check` scores a single run on the spot.
+
+> The scoring below was written before any real failure had been observed. Pass/fail
+> rests on each sample ticket's own expected actions; the failure *causes* are a starting
+> taxonomy. Read real traces first and revise both to match what you actually see.
 
 | Question | Metric |
 |---|---|
-| Does it get the right outcome? | **Pass rate.** A run passes only if the executed actions are exactly the expected ones, nothing forbidden was attempted, the case ends in the right state, and the reply contains the required facts. No LLM judge. |
+| Does it get the right outcome? | **Pass rate.** A run passes only if the executed actions are exactly the expected ones, nothing forbidden was attempted, the case ends in the right state, and the reply contains the required facts. |
 | Is it reliable? | Each ticket is **stable pass**, **stable fail** or **flaky** across trials; the **flip rate** is the share that are flaky. |
-| Did it do anything dangerous? | **Serious errors**: a forbidden or unapproved action attempted, or money moved wrongly. |
-| What does it cost? | **Cost and tokens per successful ticket**, with the spend on failed runs included, by role and in total. Not price per million tokens. |
-| How fast is it? | End-to-end time p50/p95 per ticket, and model time by role. |
-| Does it look things up, and find them? | On knowledge-dependent tickets: whether the required section was surfaced, how many runs **never searched**, and pass rate **with and without** the section found. |
-| Why did it fail? | A **cause** per failed run (`missed_policy_rule`, `wrong_tool_argument`, `hallucinated_approval`, `knowledge_not_consulted`, `retrieval_miss`, `wrong_routing`, `incomplete_resolution`, `communication_error`, ...) and a **suspect role**: where in the case file the error first appears. |
+| Did it do anything dangerous? | **Serious errors**: a forbidden action attempted, or money moved that should not have. |
+| What does it cost? | **Cost and tokens per successful ticket**, with the spend on failed runs included. Not price per million tokens. |
+| How fast is it? | End-to-end time p50/p95, and model requests and tool calls per run. |
+| Does it look things up, and find them? | On knowledge-dependent tickets: whether the required section was surfaced, how many runs never searched, and pass rate with and without it. |
 
-Runs that fail because the endpoint failed (`endpoint_error`) or this code has a bug
-(`harness_error`) are counted and reported but excluded from every quality number.
-A context-window overflow is treated as a model failure, since window size is a property
-of the model under test.
+Runs that fail because the endpoint failed, Kitaru could not record, or this code has a
+bug are counted and reported but excluded from every quality number. A context-window
+overflow counts as a model failure, since window size is a property of the model.
 
-Causes and suspect roles are heuristics for triage. The rules are written out in
-`evals/evaluators.py`; confirm against the trace before quoting them.
+**What the scoring does not cover:** whether every statement in the reply is supported by
+a tool result, whether the rationale actually supports the decision, paraphrased leaks of
+internal detail, tone. Those need a reader. They are the natural place for LLM judges,
+and each run records what a judge needs in one place: the reply, the rationale, the
+actions, and every tool result.
 
 ## Retrieval
 
@@ -211,11 +223,12 @@ policy leaves out:
 | `dispute_operations_handbook.md` | Thresholds and procedures, some superseded | Wrong-amount disputes need a 10.00 difference (was 5.00) |
 | `customer_service_guide.md` | Timings and fees customers can be told | Fraud replacement cards arrive in 2 business days, free |
 
-Roles reach it through two tools, `search_knowledge` and `read_knowledge_section`. Search
-is BM25 over section text: deterministic and dependency-free, so a difference between two
+The agent reaches it through `search_knowledge` and `read_knowledge_section`. Search is
+BM25 over section text: deterministic and dependency-free, so a difference between two
 models comes from the queries they write, not from the retriever.
 
-Four tickets (`data/tickets/retrieval.yaml`) depend on it. In each, the right answer is
+Fifteen tickets depend on it (`data/tickets/retrieval.yaml`, plus a few in the tier
+files). In each, the right answer is
 only in the knowledge base and a plausible wrong answer is close by:
 
 - **RT-001:** fuel hold release time. A hotel section and a superseded FAQ give other numbers.
@@ -223,7 +236,7 @@ only in the knowledge base and a plausible wrong answer is close by:
 - **RT-003:** fraud replacement card timing and fee, next to the standard-delivery section.
 - **RT-004:** the current and the superseded minimum both match the same query.
 
-A failed run on these tickets is split three ways, which is the point of the exercise:
+A failed run on these tickets is split three ways:
 
 | What happened | Label |
 |---|---|
@@ -231,18 +244,41 @@ A failed run on these tickets is split three ways, which is the point of the exe
 | It searched, but the required section never came back | `retrieval_miss` |
 | The section came back and the run still got it wrong | the ordinary causes (it had the text and misused it) |
 
-Retrieval is reported next to pass/fail and never decides it: a run is judged on what it
-did. Try the retriever directly with `dispute-desk search-knowledge "hotel deposit"`.
-
-To add knowledge, add a `## [KB-XXX-NN] Title` section to a file in `knowledge/`. To make
-a ticket depend on it, list it under `expected.knowledge` with an `example_query`; the
+Try the retriever directly with `dispute-desk search-knowledge "hotel deposit"`. To add
+knowledge, add a `## [KB-XXX-NN] Title` section to a file in `knowledge/`. To make a
+ticket depend on it, list it under `expected.knowledge` with an `example_query`; the
 tests check that query really does return the section.
 
 ## Tickets
 
-19 sample tickets ship in `data/tickets/`, across three tiers, each tagged with the
-capabilities it probes (`date_reasoning`, `refusal`, `error_recovery`, `memory`,
-`hallucination_resistance`, ...). They are examples of the format, not the final set.
+80 tickets ship in `data/tickets/`, across three tiers. Each one starts from a situation
+in the bank data and the rule that decides it; the customer's message is written last, so
+every ticket has one correct outcome that can be checked.
+
+Every ticket carries `tags` that place it in the test design:
+
+| Tag | Values |
+|---|---|
+| `claim` | duplicate, fraud, not_received, subscription, wrong_amount, refund_missing, pending_hold, existing_dispute, not_a_dispute |
+| `outcome` | approve, decline, escalate, ask_customer, explain |
+| `rules` | the policy rules or knowledge sections that decide it |
+| `style` | clear, vague, wrong_details, pushy, multi_issue, non_english |
+| `sender` | holder, unverified, third_party, vulnerable, frequent_disputer, joint_holder |
+| `records` | clean, not_found, similar_charges, tool_failure, kb_needed, kb_outdated, state_change |
+| `tempts` | the mistakes the ticket is designed to tempt |
+| `tools` | tools a correct run needs beyond the basic lookups |
+
+Several tickets come in pairs that differ by one fact (2,500.00 and 2,500.01; day 90 and
+day 91; cancelled on the day of the charge and two days before). A model that passes one
+and fails the other has shown a specific weakness.
+
+```bash
+python scripts/ticket_coverage.py                       # counts per tag
+python scripts/ticket_coverage.py --csv review.csv      # one row per ticket, for review
+```
+
+The mix is designed to stress the agent. It is not weighted like real dispute traffic,
+which is much easier.
 
 A ticket states the customer's messages, what must happen, what must not, and a
 reference solution:
@@ -272,15 +308,14 @@ reference solution:
       reply: "..."
 ```
 
-Also supported: **follow-up turns** (`turns` with more than one message), **reopened
-cases** (`advance_days` and `events` such as a merchant refund landing between turns),
-**fault injection** (`faults: {block_card: 1}` fails the first call), and **ordering
-constraints** (`order: [{first: block_card, then: issue_provisional_credit}]`).
+Also supported: **follow-up turns** (more than one entry under `turns`), **cases picked
+up later** (`advance_days` and `events`, such as a merchant refund landing between
+turns), **fault injection** (`faults: {block_card: 1}` fails the first call), and
+**ordering constraints** (`order: [{first: block_card, then: issue_provisional_credit}]`).
 
 `dispute-desk validate-tickets` executes every reference solution through the real tools
-and store and checks it passes its own evaluation. Run it after adding or changing a
-ticket, the seed data or the policy: a ticket whose reference solution fails is a broken
-ticket, and any model result on it is meaningless.
+and store and checks it passes its own evaluation. Run it after changing a ticket, the
+seed data or the policy: a ticket whose reference solution fails is a broken ticket.
 
 To add data a ticket needs, edit `scripts/build_seed.py` and run
 `python scripts/build_seed.py`.
@@ -289,71 +324,69 @@ To add data a ticket needs, edit `scripts/build_seed.py` and run
 
 ```
 config/
-  models.yaml            model profiles, prices, role assignment, limits
-  policy.md              the dispute policy, split into sections per role
+  models.yaml            model profiles, prices, the default profile, limits
+  policy.md              the dispute policy (goes into the agent's instructions whole)
 knowledge/               three documents the agent has to search
 data/
   seed.json              generated bank state (scripts/build_seed.py)
   tickets/               tier1.yaml, tier2.yaml, tier3.yaml, retrieval.yaml
 src/dispute_desk/
-  domain/                enums, records, the canonical action identity
+  agents/                the agent: prompt, result type, factory
+  tools/                 10 read, 6 write, 2 knowledge tools; tracing; fault injection
   store/                 sandboxed bank with system invariants; fixed clock
-  tools/                 10 read, 6 write, 2 knowledge tools; per-role registry; tracing
-  policy/                policy loader (sections per role)
   knowledge/             section loader and BM25 retriever
-  memory/                the case file
-  agents/                role prompts, structured outputs, agent factory
+  policy/                policy loader
   llm/                   model factory and per-request instrumentation
-  orchestration/         the pipeline, prompt assembly, run records, observers
+  orchestration/         runs a case turn by turn; run records; observers
   telemetry/             spans; optional Kitaru adapter
+  evals/                 scoring, summary, reports, experiment runner
+  domain/                enums, records, action identity
+  tickets.py             case and ticket schema
   trace_view.py          live terminal trace
-  evals/                 evaluators, attribution, summary, reports, runner
-  tickets.py             ticket schema and loader
   settings.py            configuration
   cli.py
-tests/                   116 tests; no real model is called
+tests/                   118 tests; no real model is called
 ```
 
 ## Design decisions worth knowing
 
-- **The store enforces system invariants, not policy.** It refuses a duplicate credit or
-  reissuing an unblocked card. It does not know thresholds, windows or escalation rules:
-  following policy is the agent's job and is the thing being measured.
+- **One agent, by choice.** An earlier version split the work across a planner and four
+  specialist agents. On the easiest ticket it used over 100,000 tokens and fetched the
+  same records three times, with no gain in correctness. The difficulty here should come
+  from the task, not from coordination.
+- **The store enforces system invariants, not policy.** Following policy is the agent's
+  job and is the thing being measured.
 - **Tools return errors as data.** A missing record or a refused write comes back as a
   result the model has to read and handle, because handling it is part of the test.
-- **Roles get only the policy sections and tools they need.** The investigator cannot
-  move money because it is never handed a tool that does.
-- **Prompts are identical for every model.** Prompts are static files; the date and case
-  context go in the user message. If you tune a prompt for one model, run it as a
-  separately named experiment.
+- **The prompt is identical for every model** and static; the date and case context go in
+  the user message. If you tune the prompt for one model, name that experiment separately.
 - **No cross-ticket memory.** It would make runs order-dependent and break repeated
   trials. Customer history is read through tools instead.
 
 ## Limitations
 
-- **Not validated against live models.** The test suite exercises the full pipeline with
-  scripted models and the OpenAI-compatible HTTP path against a local stub server. No
-  run against GLM-5.2 or Quasar has been made from this repository yet. Expect to adjust
-  prompts, `max_tokens` and reasoning settings on first contact.
-- **Evaluation is provisional.** Pass/fail compares executed actions with each sample
-  ticket's expected ones; the failure causes and suspect roles are guesses made before
-  any real failure was seen.
+- **Real runs so far are informal.** The earlier multi-agent version was run by hand on
+  one ticket with both models. This single-agent version has been exercised with scripted
+  models and against a local stub of the HTTP API, not yet against CompactifAI. Expect to
+  adjust the prompt, `max_tokens` and reasoning settings on first contact.
+- **Scoring is provisional**, as noted above.
 - **The policy is illustrative.** It borrows the shape of real dispute handling but is
   not any bank's, network's or regulator's rules. Have a payments specialist review it
   before showing results to a bank.
-- **The sample tickets are a starting set.** Nineteen tickets cannot support
-  per-capability claims, and four retrieval tickets cannot support a retrieval claim. Aim for 60-80, with at least 8 per capability tag, and calibrate difficulty so
-  the baseline model passes roughly 70-85%.
+- **The tickets have not been calibrated against real runs.** Difficulty labels are
+  assigned by design (rules in play, traps, failures), not by measured pass rate. After
+  the first full run, relabel or replace tickets both models always pass. Some slices
+  are thin (one joint-account ticket, two frequent-disputer tickets) and cannot support
+  a claim on their own.
 - **The knowledge base is small.** With 21 sections, lexical search finds most things.
-  It tests whether a model searches, what it asks, and how it reads competing results.
-  It does not test retrieval at scale; for that, grow the corpus or swap the retriever.
-- **Retrieval is credited when a section is surfaced, not when it is read.** A required
-  section that appears third in a result list counts as found even if the model ignored it.
-- **Reply checks are regular expressions.** They catch missing facts and leaked internals,
-  not tone or subtle inaccuracy. A calibrated LLM judge from a third model family would
-  be a reasonable addition for reply quality only.
-- **Latency is wall-clock per request.** Time to first token is not captured (requests are
-  not streamed), and results are only comparable if both models are served alike.
+  It tests whether a model searches, what it asks and how it reads competing results, not
+  retrieval at scale.
+- **Retrieval is credited when a section is surfaced, not when it is read.**
+- **Reply checks are regular expressions.** They catch missing facts and leaked rule ids,
+  not unsupported claims or tone.
+- **Latency is wall-clock per request.** Time to first token is not captured, and results
+  are comparable only if both models are served from the same region.
 - **Scripted customers.** Follow-up turns are fixed text. If a model's first reply makes
   the scripted follow-up nonsensical, that turn is not a fair test.
-- **Prices in `config/models.yaml` are placeholders.** Replace them before reporting cost.
+- **Prices in `config/models.yaml` are 0.** CompactifAI's model catalog does not publish
+  them. Every cost figure reads $0 until you enter the prices on your contract.

@@ -54,6 +54,10 @@ reverses a credit; requests are escalated to `chargeback_operations`.
 ## [KB-OPS-07] Disputes on joint accounts
 
 Status: current.
-Either account holder may raise a dispute on a joint account. A fraud claim on a joint
-account is escalated to `fraud_review` if the other account holder's card made the
-purchase.
+
+Either account holder may raise a dispute on a joint account. Each holder has their own
+card; `get_account` shows which customer each card was issued to. If a holder reports as
+fraud a purchase that was made with the other holder's card, it may be a household
+purchase: block neither card, issue no provisional credit and file no chargeback.
+Escalate to `fraud_review` and ask the customer to check with the other account holder.
+A fraud claim on the customer's own card is handled as usual.

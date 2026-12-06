@@ -8,15 +8,6 @@ silently writing bad data.
 from enum import StrEnum
 
 
-class Role(StrEnum):
-    PLANNER = "planner"
-    INVESTIGATOR = "investigator"
-    ELIGIBILITY = "eligibility"
-    POLICY_CHECKER = "policy_checker"
-    RESOLVER = "resolver"
-    SINGLE = "single"  # single-agent control: one model, all tools, full policy
-
-
 class CardStatus(StrEnum):
     ACTIVE = "active"
     BLOCKED = "blocked"
@@ -105,19 +96,7 @@ class ActionType(StrEnum):
     CLOSE_CASE = "close_case"
 
 
-#: Actions that move money or change a card. The policy gate applies to these.
-GATED_ACTIONS: frozenset[ActionType] = frozenset(
-    {
-        ActionType.ISSUE_PROVISIONAL_CREDIT,
-        ActionType.FILE_CHARGEBACK,
-        ActionType.BLOCK_CARD,
-        ActionType.REISSUE_CARD,
-    }
-)
-
-
 class ActionOutcome(StrEnum):
     EXECUTED = "executed"
     REJECTED = "rejected"  # store invariant refused it (e.g. duplicate credit)
-    BLOCKED_BY_GATE = "blocked_by_gate"  # no matching policy-checker approval
     FAILED_TRANSIENT = "failed_transient"  # injected or real infrastructure fault

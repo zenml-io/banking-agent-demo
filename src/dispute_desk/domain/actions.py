@@ -1,8 +1,8 @@
 """A single, canonical way to identify a write action.
 
-The policy checker approves *proposed* actions, the resolver *attempts* actions,
-and a ticket lists *expected* actions. All three are compared through
-:func:`action_key`, so "the same action" means the same thing everywhere.
+The agent *attempts* actions and a ticket lists the actions it *expects*. Both
+are compared through :func:`action_key`, so "the same action" means the same
+thing in the tools, the action log and the evaluation.
 """
 
 from __future__ import annotations
@@ -50,13 +50,11 @@ def action_key(action: ActionType | str, params: Mapping[str, Any]) -> ActionKey
     )
 
 
-class ProposedAction(BaseModel):
-    """An action a role proposes, approves, or expects.
+class ActionSpec(BaseModel):
+    """One write action, identified by the parameters that matter.
 
-    The model is intentionally flat (one optional field per parameter) because
-    flat schemas are easier for smaller models to fill in correctly than
-    discriminated unions, and we do not want schema shape to be the thing we
-    end up measuring.
+    Used in tickets to state which actions a correct run executes. Flat (one
+    optional field per parameter) so tickets stay easy to write by hand.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -68,7 +66,6 @@ class ProposedAction(BaseModel):
     reason_code: ReasonCode | None = None
     queue: EscalationQueue | None = None
     resolution_code: ResolutionCode | None = None
-    justification: str = Field(default="", description="Why this action, citing policy rule IDs")
 
     def params(self) -> dict[str, Any]:
         return {

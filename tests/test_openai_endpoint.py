@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 
-from dispute_desk.domain.enums import Role
 from dispute_desk.evals.evaluators import FailureCause, evaluate
 from dispute_desk.llm.models import SettingsModelFactory
 from dispute_desk.orchestration.pipeline import DisputeDesk
@@ -113,16 +112,16 @@ def desk(stub: StubServer, monkeypatch: pytest.MonkeyPatch, policy, seed, knowle
                 extra_body={"reasoning_effort": "high"},
             )
         },
-        roles={role: "stub" for role in Role},
+        profile="stub",
     )
     factory = SettingsModelFactory(settings)
-    factory.preflight([Role.SINGLE])
+    factory.preflight()
     return DisputeDesk(
         settings=settings, model_factory=factory, policy=policy, seed=seed, knowledge=knowledge
     )
 
 
-async def test_single_agent_run_over_http(desk: DisputeDesk, stub: StubServer, tickets) -> None:
+async def test_run_over_http(desk: DisputeDesk, stub: StubServer, tickets) -> None:
     ticket = tickets["T1-003"]  # pending fuel pre-authorisation
     stub.tool_call("get_transaction", {"transaction_id": "T-9003"}, prompt=3000, completion=40)
     stub.tool_call(
@@ -133,14 +132,18 @@ async def test_single_agent_run_over_http(desk: DisputeDesk, stub: StubServer, t
     )
     stub.tool_call(
         "final_result",
-        {"customer_message": "The 150.00 EUR is a pending pre-authorisation and will adjust."},
+        {
+            "rationale": "T-9003 is pending, so P-04 applies: no dispute, no credit.",
+            "customer_message": "The 150.00 EUR is a pending pre-authorisation and will adjust.",
+        },
         prompt=3600,
         completion=120,
     )
 
-    run = await desk.run(ticket, mode="single")
+    run = await desk.run(ticket)
     assert run.status is RunStatus.COMPLETED, run.error_message
     assert evaluate(ticket, run).passed
+    assert run.rationales == ["T-9003 is pending, so P-04 applies: no dispute, no credit."]
 
     # Usage reported by the server is what we record and price.
     assert run.usage.model_requests == 3
@@ -153,9 +156,8 @@ async def test_single_agent_run_over_http(desk: DisputeDesk, stub: StubServer, t
     assert first["temperature"] == 0.0
     assert first["reasoning_effort"] == "high"
     tool_names = {t["function"]["name"] for t in first["tools"]}
-    assert {"get_transaction", "file_chargeback", "close_case", "final_result"} <= tool_names
-    assert {"search_knowledge", "read_knowledge_section"} <= tool_names
-    assert len(tool_names) == 19  # 10 read + 6 write + 2 knowledge + structured output
+    assert {"get_transaction", "file_chargeback", "search_knowledge", "final_result"} <= tool_names
+    assert len(tool_names) == 19  # 10 read + 6 write + 2 knowledge + the structured result
     system = "\n".join(m["content"] for m in first["messages"] if m["role"] == "system")
     assert "P-04" in system and "2026-11-16" not in system  # static prompt, cacheable
     assert "Today's date: Monday, 16 November 2026" in first["messages"][-1]["content"]
@@ -171,7 +173,7 @@ async def test_http_error_is_an_endpoint_error(
     stub.queue.append(
         (400, {"error": {"message": "model is not loaded", "type": "invalid_request"}})
     )
-    run = await desk.run(tickets["T1-003"], mode="single")
+    run = await desk.run(tickets["T1-003"])
     result = evaluate(tickets["T1-003"], run)
-    assert run.status is RunStatus.ENDPOINT_ERROR and run.error_role == "single"
+    assert run.status is RunStatus.ENDPOINT_ERROR
     assert not result.scored and result.cause is FailureCause.ENDPOINT_ERROR

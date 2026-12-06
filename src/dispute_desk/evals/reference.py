@@ -14,11 +14,10 @@ from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any
 
-from dispute_desk.domain.actions import ProposedAction
-from dispute_desk.domain.enums import ActionType, Role
+from dispute_desk.domain.actions import ActionSpec
+from dispute_desk.domain.enums import ActionType
 from dispute_desk.domain.models import ToolError
 from dispute_desk.evals.evaluators import EvalResult, evaluate
-from dispute_desk.memory.case_file import AgentReply, CaseFile, CustomerMessage
 from dispute_desk.orchestration.records import RunRecord
 from dispute_desk.store.bank_store import BankStore, SeedData
 from dispute_desk.telemetry.spans import SpanRecorder
@@ -41,7 +40,7 @@ _TOOLS: dict[ActionType, tuple[Callable[..., Awaitable[Any]], dict[str, str]]] =
 }
 
 
-async def _call(ctx: Any, action: ProposedAction) -> Any:
+async def _call(ctx: Any, action: ActionSpec) -> Any:
     tool, filler = _TOOLS[action.action]
     return await tool(ctx, **action.params(), **filler)
 
@@ -50,15 +49,12 @@ async def run_reference(ticket: Ticket, seed: SeedData) -> RunRecord:
     store = BankStore(seed, case_id=f"CASE-{ticket.id}", customer_id=ticket.customer_id)
     deps = DeskDeps(
         store=store,
-        case_file=CaseFile(case_id=store.case.id),
         recorder=SpanRecorder(run_id="reference", ticket_id=ticket.id, trial=0),
-        role=Role.SINGLE,
-        gate_enabled=False,
         faults=FaultPlan(dict(ticket.faults)),
     )
     ctx = SimpleNamespace(deps=deps)
     record = RunRecord(
-        run_id="reference", ticket_id=ticket.id, trial=0, mode="single", assignment={}
+        run_id="reference", ticket_id=ticket.id, trial=0, profile="reference", model="none"
     )
 
     for index, (turn, solution) in enumerate(zip(ticket.turns, ticket.reference, strict=True), 1):
@@ -66,20 +62,12 @@ async def run_reference(ticket: Ticket, seed: SeedData) -> RunRecord:
             store.clock.advance(days=turn.advance_days)
             for event in turn.events:
                 store.apply_event(event)
-            store.reopen_case()
         deps.turn = index
-        deps.case_file.customer_messages.append(
-            CustomerMessage(turn=index, at=store.clock.now(), text=turn.message)
-        )
         for action in solution.actions:
             result = await _call(ctx, action)
             if isinstance(result, ToolError) and result.retryable:  # P-23: retry once
                 result = await _call(ctx, action)
-        deps.case_file.agent_replies.append(
-            AgentReply(turn=index, at=store.clock.now(), text=solution.reply)
-        )
         record.replies.append(solution.reply)
-        record.role_sequence.append([Role.SINGLE.value])
 
     record.action_log = list(store.action_log)
     record.final_case_status = store.case.status.value

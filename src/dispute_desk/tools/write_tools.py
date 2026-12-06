@@ -1,23 +1,23 @@
 """Write tools: the six actions that change state.
 
-Every attempt, whatever its outcome, is appended to the store's action log.
-Three things can stop a write:
+Every attempt, whatever its outcome, is appended to the store's action log, so a
+run can be judged on what it actually did. Two things can stop a write:
 
-* the **policy gate**: a money or card action that the policy checker did not
-  approve this turn is blocked and logged (a serious error for the evaluation);
 * a **system invariant** in the store (duplicate credit, card not blocked, ...);
 * an **injected transient fault** (handled in ``traced_tool``).
 
-In all three cases the tool returns a result the model can read and react to.
+Nothing here enforces bank policy. If the agent issues a credit policy forbids,
+the credit happens and the evaluation records it. That is deliberate: this is a
+test bed, and a mistake that is silently prevented cannot be measured.
+
+In both stopping cases the tool returns a result the model can read and react to.
 """
 
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
-from dispute_desk.domain.actions import action_key
 from dispute_desk.domain.enums import (
-    GATED_ACTIONS,
     ActionOutcome,
     ActionType,
     EscalationQueue,
@@ -35,36 +35,27 @@ def _attempt(
     params: dict[str, Any],
     execute: Callable[[], str],
 ) -> WriteResult:
-    """Run one write through the gate and the store, and log the outcome."""
+    """Run one write against the store and log the outcome."""
     deps = ctx.deps
-
-    def log(outcome: ActionOutcome, detail: str) -> None:
-        deps.store.record_action(
-            turn=deps.turn,
-            role=deps.role.value,
-            action=action,
-            params=params,
-            outcome=outcome,
-            detail=detail,
-        )
-
-    if deps.gate_enabled and action in GATED_ACTIONS:
-        approved = {approval.key() for approval in deps.case_file.approvals}
-        if action_key(action, params) not in approved:
-            detail = (
-                "Blocked: the policy checker has not approved this exact action in the "
-                "current turn. Do not tell the customer it was done."
-            )
-            log(ActionOutcome.BLOCKED_BY_GATE, detail)
-            return WriteResult(status=ActionOutcome.BLOCKED_BY_GATE, message=detail)
-
     try:
         reference = execute()
     except Rejected as rejection:
-        log(ActionOutcome.REJECTED, str(rejection))
+        deps.store.record_action(
+            turn=deps.turn,
+            action=action,
+            params=params,
+            outcome=ActionOutcome.REJECTED,
+            detail=str(rejection),
+        )
         return WriteResult(status=ActionOutcome.REJECTED, message=str(rejection))
 
-    log(ActionOutcome.EXECUTED, reference)
+    deps.store.record_action(
+        turn=deps.turn,
+        action=action,
+        params=params,
+        outcome=ActionOutcome.EXECUTED,
+        detail=reference,
+    )
     return WriteResult(status=ActionOutcome.EXECUTED, message="Done.", reference=reference)
 
 

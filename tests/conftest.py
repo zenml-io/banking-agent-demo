@@ -1,23 +1,29 @@
-"""Shared fixtures, including a scripted model factory.
+"""Shared fixtures, including a scripted model.
 
-No test talks to a real model. ``ScriptedFactory`` gives each role a function
-that decides the next model response from the messages so far, which lets the
-real pipeline, tools, gate and evaluators run end to end, deterministically.
+No test talks to a real model. ``ScriptedFactory`` gives the agent a model that
+follows a script, which lets the real desk, tools, store and evaluators run end
+to end, deterministically.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import RequestUsage
 
-from dispute_desk.domain.enums import Role
 from dispute_desk.knowledge.base import KnowledgeBase
 from dispute_desk.llm.models import InstrumentedModel
 from dispute_desk.orchestration.pipeline import DisputeDesk
@@ -29,7 +35,37 @@ from dispute_desk.tickets import Ticket, load_tickets
 
 ROOT = Path(__file__).resolve().parents[1]
 
-RoleScript = Callable[[list[ModelMessage], AgentInfo], ModelResponse]
+Script = Callable[[list[ModelMessage], AgentInfo], ModelResponse]
+ToolCall = tuple[str, dict[str, Any]]
+
+
+# ------------------------------------------------------------ reading messages
+
+
+def user_prompts(messages: list[ModelMessage]) -> list[str]:
+    return [
+        str(part.content)
+        for message in messages
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, UserPromptPart)
+    ]
+
+
+def current_turn(messages: list[ModelMessage]) -> int:
+    """Which customer turn the model is answering (1-based)."""
+    return len(user_prompts(messages))
+
+
+def step_in_turn(messages: list[ModelMessage]) -> int:
+    """How many model responses have already been given in the current turn."""
+    count = 0
+    for message in reversed(messages):
+        if isinstance(message, ModelResponse):
+            count += 1
+        elif any(isinstance(part, UserPromptPart) for part in message.parts):
+            break
+    return count
 
 
 def tool_returns(messages: list[ModelMessage]) -> list[ToolReturnPart]:
@@ -38,16 +74,16 @@ def tool_returns(messages: list[ModelMessage]) -> list[ToolReturnPart]:
     ]
 
 
-def call(name: str, **args: Any) -> ModelResponse:
-    return _respond(ToolCallPart(tool_name=name, args=args))
+# ------------------------------------------------------------ writing responses
 
 
-def calls(*items: tuple[str, dict[str, Any]]) -> ModelResponse:
+def calls(*items: ToolCall) -> ModelResponse:
     return _respond(*(ToolCallPart(tool_name=name, args=args) for name, args in items))
 
 
-def final(info: AgentInfo, **output: Any) -> ModelResponse:
-    return _respond(ToolCallPart(tool_name=info.output_tools[0].name, args=output))
+def final(info: AgentInfo, reply: str, rationale: str = "Decided per policy.") -> ModelResponse:
+    args = {"rationale": rationale, "customer_message": reply}
+    return _respond(ToolCallPart(tool_name=info.output_tools[0].name, args=args))
 
 
 def _respond(*parts: ToolCallPart) -> ModelResponse:
@@ -56,40 +92,40 @@ def _respond(*parts: ToolCallPart) -> ModelResponse:
     )
 
 
-class ScriptedFactory:
-    """A ModelFactory whose models follow per-role scripts."""
+def scripted(*turns: tuple[Sequence[Sequence[ToolCall]], str]) -> Script:
+    """A model that, per turn, makes the given batches of tool calls, then replies.
 
-    def __init__(self, scripts: dict[Role, RoleScript], settings: Settings) -> None:
-        self._scripts = scripts
+    ``scripted(([[a, b], [c]], "Done."))`` calls tools a and b together, then c, then
+    returns the result with reply "Done.". Give one ``(batches, reply)`` per turn.
+    """
+
+    def script(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        batches, reply = turns[current_turn(messages) - 1]
+        step = step_in_turn(messages)
+        if step < len(batches):
+            return calls(*batches[step])
+        return final(info, reply)
+
+    return script
+
+
+class ScriptedFactory:
+    """A ModelFactory whose model follows a script."""
+
+    def __init__(self, script: Script, settings: Settings) -> None:
+        self._script = script
         self._settings = settings
 
-    def build(self, role: Role, recorder: SpanRecorder) -> Model:
-        profile_name, profile = self._settings.profile_for(role)
+    def build(self, recorder: SpanRecorder) -> Model:
         return InstrumentedModel(
-            FunctionModel(self._scripts[role], model_name=profile.model),
+            FunctionModel(self._script, model_name=self._settings.active.model),
             recorder=recorder,
-            role=role,
-            profile_name=profile_name,
-            pricing=profile.pricing,
+            profile_name=self._settings.profile,
+            pricing=self._settings.active.pricing,
         )
 
 
-def linear_planner() -> RoleScript:
-    """A planner that walks investigator -> eligibility -> policy_checker -> resolver.
-
-    Stateless: it reads which specialists have already run from its prompt, so it is
-    safe when several runs execute concurrently.
-    """
-    order = ["investigator", "eligibility", "policy_checker", "resolver"]
-
-    def script(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        prompt = str(messages[0].parts[-1].content)
-        ran = prompt.split("in this turn, in order: ")[1].split(".")[0]
-        done = 0 if ran == "none yet" else len(ran.split(", "))
-        step = order[done % len(order)]
-        return final(info, next_step=step, instruction=f"Do the {step} work.", rationale="next")
-
-    return script
+# ------------------------------------------------------------------- fixtures
 
 
 @pytest.fixture(scope="session")
@@ -127,17 +163,17 @@ def settings() -> Settings:
             "base": profile("base-model", "1.00", "4.00"),
             "compressed": profile("compressed-model", "0.50", "2.00"),
         },
-        roles={role: "base" for role in Role},
+        profile="base",
     )
 
 
 @pytest.fixture
 def make_desk(settings: Settings, policy: Policy, seed: SeedData, knowledge: KnowledgeBase):
-    def factory(scripts: dict[Role, RoleScript], custom: Settings | None = None) -> DisputeDesk:
+    def factory(script: Script, custom: Settings | None = None) -> DisputeDesk:
         s = custom or settings
         return DisputeDesk(
             settings=s,
-            model_factory=ScriptedFactory(scripts, s),
+            model_factory=ScriptedFactory(script, s),
             policy=policy,
             seed=seed,
             knowledge=knowledge,

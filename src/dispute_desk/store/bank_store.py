@@ -95,7 +95,11 @@ class BankStore:
     # ------------------------------------------------------------------ reads
 
     def accounts_for_customer(self, customer_id: str) -> list[Account]:
-        return [a for a in self.accounts.values() if a.customer_id == customer_id]
+        return [
+            a
+            for a in self.accounts.values()
+            if a.customer_id == customer_id or customer_id in a.joint_holder_ids
+        ]
 
     def cards_for_account(self, account_id: str) -> list[Card]:
         return [c for c in self.cards.values() if c.account_id == account_id]
@@ -197,6 +201,7 @@ class BankStore:
         self.cards[new_id] = Card(
             id=new_id,
             account_id=card.account_id,
+            holder_customer_id=card.holder_customer_id,
             last4=f"{(int(card.last4) + 4321) % 10000:04d}",
             status=CardStatus.ACTIVE,
         )
@@ -228,17 +233,6 @@ class BankStore:
 
     # --------------------------------------------------- lifecycle and events
 
-    def reopen_case(self) -> None:
-        """Called by the harness when a customer writes again.
-
-        A closed case reopens. An escalated case stays escalated: it is with a
-        human team, and a new message does not take it back from them.
-        """
-        if self.case.status is CaseStatus.CLOSED:
-            self.case.status = CaseStatus.OPEN
-            self.case.resolution_code = None
-            self.case.resolution_summary = None
-
     def apply_event(self, event: dict[str, Any]) -> None:
         """Apply a scripted world change between turns (e.g. a merchant refund lands)."""
         kind = event.get("type")
@@ -263,7 +257,6 @@ class BankStore:
         self,
         *,
         turn: int,
-        role: str,
         action: ActionType,
         params: dict[str, Any],
         outcome: ActionOutcome,
@@ -272,7 +265,6 @@ class BankStore:
         record = ActionRecord(
             seq=len(self.action_log) + 1,
             turn=turn,
-            role=role,
             action=action,
             params=json.loads(json.dumps(params, default=str)),
             outcome=outcome,

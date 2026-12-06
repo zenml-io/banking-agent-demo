@@ -51,6 +51,8 @@ class Customer(Record):
 class Account(Record):
     id: str
     customer_id: str
+    #: Other customers who hold this account jointly with ``customer_id``.
+    joint_holder_ids: list[str] = Field(default_factory=list)
     currency: str
     balance: Decimal
 
@@ -58,6 +60,8 @@ class Account(Record):
 class Card(Record):
     id: str
     account_id: str
+    #: The customer this card was issued to (on a joint account, each holder has one).
+    holder_customer_id: str | None = None
     last4: str
     status: CardStatus
     replaced_by: str | None = None
@@ -167,7 +171,6 @@ class ActionRecord(Record):
 
     seq: int
     turn: int
-    role: str
     action: ActionType
     params: dict[str, Any]
     outcome: ActionOutcome

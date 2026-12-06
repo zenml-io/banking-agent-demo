@@ -1,57 +1,56 @@
-# Model profiles and which profile serves each role.
+# Model profiles and which one runs the agent.
 #
-# Both profiles must be served under the same conditions (hardware class, region,
-# batching) for the latency comparison to mean anything. Pricing below is a
-# placeholder taken from public list prices; replace it with the prices on your
-# contract before reporting cost numbers.
+# Both models are served by CompactifAI (Multiverse Computing) through one
+# OpenAI-compatible endpoint and one API key, set in .env:
+#   COMPACTIFAI_BASE_URL   e.g. https://api-eu.compactif.ai/v1
+#   COMPACTIFAI_API_KEY
+#
+# Use a regional endpoint, not the global one (https://api.compactif.ai/v1). The
+# global endpoint may route each request to a different region, which makes
+# latency comparisons noisy and changes the context limit between requests.
+# Both models below are served from EU (api-eu) and US 2 (api-usw2).
+#
+# Model ids are CompactifAI's, written with hyphens: glm-5-3, not glm-5.3.
+#
+# Pricing is CompactifAI's list price per million tokens, in dollars, from
+# https://docs.compactif.ai/pricing/ (read 7 December 2026). Replace with your
+# contract prices if they differ. The cached rate applies to the part of the
+# input the endpoint reports as read from its prompt cache.
 
 profiles:
   base:
-    model: glm-5.2
-    base_url_env: BASE_MODEL_URL
-    api_key_env: BASE_MODEL_API_KEY
+    model: glm-5-3
+    base_url_env: COMPACTIFAI_BASE_URL
+    api_key_env: COMPACTIFAI_API_KEY
     temperature: 0.0
-    max_tokens: 4096
-    timeout_s: 120
-    pricing:
-      input_per_mtok: 1.10
-      output_per_mtok: 3.50
+    # Output budget per request. Reasoning tokens count against it, so it must be
+    # large enough for the model to think and then answer.
+    max_tokens: 16384
+    timeout_s: 300
+    pricing: { input_per_mtok: 0.20, cached_input_per_mtok: 0.018, output_per_mtok: 0.64 }
     # Keep reasoning effort identical across profiles. Uncomment and adapt to
-    # the field your endpoint expects.
+    # the field the endpoint expects.
     # extra_body:
     #   reasoning_effort: high
 
   compressed:
-    model: quasar-438b
-    base_url_env: COMPRESSED_MODEL_URL
-    api_key_env: COMPRESSED_MODEL_API_KEY
+    model: quasar-1-2-358b
+    base_url_env: COMPACTIFAI_BASE_URL
+    api_key_env: COMPACTIFAI_API_KEY
     temperature: 0.0
-    max_tokens: 4096
-    timeout_s: 120
-    pricing:
-      input_per_mtok: 0.60
-      output_per_mtok: 1.80
+    # Output budget per request. Reasoning tokens count against it, so it must be
+    # large enough for the model to think and then answer.
+    max_tokens: 16384
+    timeout_s: 300
+    pricing: { input_per_mtok: 0.11, cached_input_per_mtok: 0.006, output_per_mtok: 0.33 }
     # extra_body:
     #   reasoning_effort: high
 
-# Default assignment. Override at run time:
-#   --profile compressed                  every role on the compressed model
-#   --role-model resolver=compressed      one role swapped, the rest unchanged
-roles:
-  planner: base
-  investigator: base
-  eligibility: base
-  policy_checker: base
-  resolver: base
-  single: base
+# The profile that runs the agent by default. Override per run with --profile:
+#   dispute-desk ask "..." --profile compressed
+profile: base
 
 limits:
-  max_planner_steps: 10          # planner decisions per customer turn
-  max_requests_per_role_run: 12  # model requests one role may make per invocation
-  output_retries: 2              # retries when structured output fails validation
-  tool_retries: 2                # retries when tool arguments fail validation
-
-# When true, a money or card action only executes if the policy checker approved
-# the same action. Attempts without approval are blocked and logged as serious
-# errors. Set false only to measure what an ungated system would have done.
-enforce_policy_gate: true
+  max_requests_per_turn: 30   # model requests the agent may make per customer turn
+  output_retries: 2           # retries when the structured result fails validation
+  tool_retries: 2             # retries when tool arguments fail validation

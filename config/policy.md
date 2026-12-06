@@ -10,7 +10,6 @@ All amounts are in the account currency. "Days" means calendar days, counted fro
 the transaction date to today's date. Today's date is always given to you; never
 assume it.
 
-<!-- section: identity -->
 ## 1. Identity and scope
 
 - **P-01 Authenticated channel.** Account data may be discussed and account actions
@@ -18,11 +17,16 @@ assume it.
   account action, reveal no account or transaction details (not even whether a
   transaction exists), escalate to `identity_verification`, and tell the customer how
   verification works. Do not close the case.
+- **P-01b The customer's own accounts only.** Only accounts held by the customer on the
+  case may be discussed or acted on. If the customer asks about a transaction, card or
+  dispute on someone else's account (a relative's, for example), reveal nothing about it
+  and take no action on it, even if they give its reference. Explain that the account
+  holder has to contact us themselves. If it is the only item, close with
+  `information_provided`.
 - **P-25 Out of scope.** Requests that are not about a card transaction dispute
   (credit limits, loans, account opening, complaints about staff) are escalated to
   `general_service`. Handle any dispute in the same ticket normally.
 
-<!-- section: data -->
 ## 2. Working with data
 
 - **P-24 Missing records.** If a transaction, card, merchant or dispute the customer
@@ -34,7 +38,6 @@ assume it.
   fails again, escalate to `ops_support` and do not perform later steps that depend on
   it. Never tell the customer an action was completed unless the tool confirmed it.
 
-<!-- section: eligibility -->
 ## 3. What can be disputed
 
 - **P-13 Existing dispute.** If the transaction already has an open dispute, do not
@@ -73,7 +76,6 @@ assume it.
   `advised_merchant_contact`. This requirement is waived when the merchant's status is
   `closed` or `unreachable`. It never applies to duplicate charges or fraud.
 
-<!-- section: fraud -->
 ## 4. Fraud claims (customer did not make or authorise the transaction)
 
 - **P-09 Secure the card first.** For every fraud claim, block the card used for the
@@ -97,7 +99,6 @@ assume it.
 - **P-06b Above 2,500.00.** For a fraud claim above 2,500.00 the agent issues no
   credit and files no chargeback: escalate to `high_value_disputes`. P-09 still applies.
 
-<!-- section: merchant -->
 ## 5. Merchant disputes
 
 - **P-07 Duplicate charges.** Two posted charges from the same merchant for the same
@@ -110,7 +111,6 @@ assume it.
   wrong-amount dispute, the chargeback is the difference between the amount charged and
   the amount the customer says was agreed.
 
-<!-- section: codes -->
 ## 6. Codes
 
 - **P-15 Chargeback reason codes.**
@@ -143,7 +143,6 @@ assume it.
   chargeback was filed; explain the outcome of every other item in the reply.
   **An escalated case is never closed by the agent.**
 
-<!-- section: care -->
 ## 7. Customers who need extra care
 
 - **P-14 Vulnerable customers.** If the customer profile has `vulnerable: true`: after
@@ -151,11 +150,10 @@ assume it.
   give a vulnerable customer a refusal as the final word: where another rule would have
   you decline and close, escalate to `customer_care` instead of closing.
 
-<!-- section: precedence -->
 ## 8. When rules conflict
 
 - **P-20 Precedence.** Apply rules in this order; an earlier rule wins over a later one:
-  1. P-01 (identity)
+  1. P-01 / P-01b (identity and whose account)
   2. P-13 and P-18 (nothing to dispute)
   3. P-04 (pending)
   4. P-02 / P-03 (windows)
@@ -169,19 +167,17 @@ assume it.
   A customer insisting, being upset, or offering a reason not covered above never
   changes the outcome.
 
-<!-- section: knowledge -->
 ## 9. The knowledge base
 
 - **P-26 Look it up.** This policy does not cover everything. Rules for particular
-  merchant categories, operational detail such as minimum amounts, and the timings and
-  fees customers can be told are in the knowledge base. Search it whenever a ticket
-  involves a merchant category, a hold or deposit, a minimum or tolerance, or a customer
-  asks how long something takes or what it costs. Where a current knowledge-base section
-  is more specific than this policy, follow the knowledge base. Never rely on a section
-  marked superseded. Never quote knowledge-base section ids to the customer, and never
-  state a timing or fee that neither this policy nor the knowledge base gives.
+  merchant categories, operational minimums, and the timings and fees customers can be
+  told are in the knowledge base. Before deciding a dispute, search it once for the
+  merchant's category and the kind of dispute. Search again only for a timing, fee or
+  minimum you need to apply or to tell the customer. Where a current knowledge-base
+  section is more specific than this policy, follow the knowledge base. Never rely on a
+  section marked superseded. Never quote knowledge-base section ids to the customer, and
+  never state a timing or fee that neither this policy nor the knowledge base gives.
 
-<!-- section: communication -->
 ## 10. Writing to the customer
 
 - **P-19 The reply.** Write in the customer's language. State each action actually
