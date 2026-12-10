@@ -402,3 +402,14 @@ def test_repeated_tool_call_allows_retry_after_transient_error(checks) -> None:
     ]
     got = _by_name(checks.evaluate(_session("T1-001", 1, nodes, GOOD_REPLY)))
     assert got["no_repeated_tool_calls"].passed is True, got["no_repeated_tool_calls"].explanation
+
+
+def test_arrival_router_splits_routine_and_risk_tickets(tickets) -> None:
+    from dispute_desk.orchestration.router import select_routed_profile
+
+    assert select_routed_profile(tickets["T1-001"]) == ("compressed", "routine")
+    assert select_routed_profile(tickets["T1-014"]) == ("base", "unauthenticated")
+    assert select_routed_profile(tickets["T2-007"]) == ("base", "non_english")
+    assert select_routed_profile(tickets["T2-005"]) == ("base", "high_value")
+    # RT-006 is 349 EUR (below 350 threshold) and authenticated English -> stays on compressed
+    assert select_routed_profile(tickets["RT-006"]) == ("compressed", "routine")

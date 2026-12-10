@@ -349,6 +349,7 @@ def _kitaru_run(args: argparse.Namespace) -> int:
             "or an experiment run."
         )
     settings = load_settings(args.config)
+    case, turn = case_from_inputs(get_task_inputs(), load_tickets(args.tickets))
     profile = args.profile
     override = replay_model_override()
     if override is not None:
@@ -364,6 +365,11 @@ def _kitaru_run(args: argparse.Namespace) -> int:
                 f"the replay asks for model '{override}', but no profile in {args.config} "
                 "runs it. Add a profile with its endpoint and prices, then replay again."
             )
+    elif getattr(args, "routed", False):
+        from dispute_desk.orchestration.router import select_routed_profile
+
+        profile, route_reason = select_routed_profile(case)
+        print(f"router: {case.id} -> {profile} ({route_reason})")
     settings = settings.with_profile(profile)
     factory = SettingsModelFactory(settings)
     factory.preflight()
@@ -374,7 +380,6 @@ def _kitaru_run(args: argparse.Namespace) -> int:
     os.environ["OPENAI_BASE_URL"] = settings.active.base_url()
     os.environ["OPENAI_API_KEY"] = settings.active.api_key()
 
-    case, turn = case_from_inputs(get_task_inputs(), load_tickets(args.tickets))
     desk = DisputeDesk(
         settings=settings,
         model_factory=factory,
@@ -569,6 +574,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     data(p)
     agent(p)
+    p.add_argument(
+        "--routed",
+        action="store_true",
+        help="select base vs compressed model per ticket using arrival-time routing rules",
+    )
     p.set_defaults(handler=_kitaru_run)
 
     p = sub.add_parser("kitaru-evaluator", help="write the Kitaru evaluator script for the tickets")
