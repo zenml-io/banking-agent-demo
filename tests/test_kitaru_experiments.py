@@ -387,3 +387,18 @@ def test_trajectory_checks_catch_batching_skips_unverified_and_loops(checks) -> 
     got_unauth = _by_name(checks.evaluate(sess))
     assert got_unauth["no_unverified_lookups"].passed is False
     assert got_unauth["no_token_limit_loop"].passed is False
+
+
+def test_repeated_tool_call_allows_retry_after_transient_error(checks) -> None:
+    failed_credit = _tool(
+        "issue_provisional_credit",
+        {"transaction_id": "T-9001", "amount": "45.00"},
+        {"error": "temporary timeout", "status": "error"},
+    )
+    disputes = _tool("list_prior_disputes", {"customer_id": "C-1001"}, {"disputes": []})
+    nodes = [
+        LOOKUP, disputes, _llm(), failed_credit, _llm(),
+        CREDIT, _llm(), CHARGEBACK, _llm(), CLOSE,
+    ]
+    got = _by_name(checks.evaluate(_session("T1-001", 1, nodes, GOOD_REPLY)))
+    assert got["no_repeated_tool_calls"].passed is True, got["no_repeated_tool_calls"].explanation

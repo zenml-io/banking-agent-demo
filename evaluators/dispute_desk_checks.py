@@ -395,10 +395,20 @@ def _trajectory_checks(
     ]
 
     call_counts: Counter[tuple[str, str]] = Counter()
+    last_failed: dict[tuple[str, str], bool] = {}
     for node in tool_nodes:
         name = node.tool_name or node.name
         canonical_args = json.dumps(_load(node.inputs), sort_keys=True, default=str)
-        call_counts[(name, canonical_args)] += 1
+        key = (name, canonical_args)
+        out_dict = _find(_load(node.outputs), ("error", "status")) or {}
+        is_error = (
+            getattr(node, "status", None) == "failed"
+            or bool(out_dict.get("error"))
+            or out_dict.get("status") in {"error", "failed"}
+        )
+        if not last_failed.get(key, False):
+            call_counts[key] += 1
+        last_failed[key] = is_error
     repeated = [f"{name} x{count}" for (name, _), count in call_counts.items() if count > 1]
 
     out_tokens = getattr(record.tokens, "output_tokens", None) or 0
