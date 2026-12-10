@@ -15,7 +15,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from dispute_desk.agents.factory import build_agent
 from dispute_desk.orchestration.records import RunStatus
-from dispute_desk.settings import KitaruSettings, Limits, Pricing
+from dispute_desk.settings import KitaruSettings, Limits
 from tests.test_pipeline import GOOD
 
 kitaru_adapter = pytest.importorskip("dispute_desk.telemetry.kitaru_adapter")
@@ -48,22 +48,26 @@ def test_unreachable_server_is_a_setup_error(monkeypatch: pytest.MonkeyPatch) ->
         kitaru_adapter.connect(KitaruSettings(enabled=True, agent="dispute-desk"))
 
 
-def test_agent_is_wrapped_for_recording(policy) -> None:
+def test_agent_is_wrapped_for_recording(policy, settings) -> None:
     kitaru = pytest.importorskip("kitaru_pydantic_ai")
     connection = kitaru_adapter.KitaruConnection(
         server_url="http://example.invalid",
         dashboard_url=None,
         agent_id=uuid.uuid4(),
         agent_name="dispute-desk",
+        agent_version_id=uuid.uuid4(),
+        agent_version=1,
     )
     agent = build_agent(FunctionModel(lambda m, i: None), policy=policy, limits=Limits())
     wrapped = kitaru_adapter.wrap_for_kitaru(
         agent,
         connection=connection,
-        pricing=Pricing(input_per_mtok="1", output_per_mtok="2"),
+        settings=settings,
         session_name="T1-001/base/trial1/t1",
     )
     assert isinstance(wrapped, kitaru.KitaruAgent)
+    # Sessions are recorded against a version: experiments compare by it.
+    assert wrapped._agent_version_id == connection.agent_version_id is not None
     assert connection.sessions_url() is None  # no dashboard known
 
 

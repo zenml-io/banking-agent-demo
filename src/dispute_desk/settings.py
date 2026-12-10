@@ -89,11 +89,20 @@ class KitaruSettings(BaseModel):
     agent: str | None = Field(
         default=None, description="Name or UUID of the Kitaru agent that runs are recorded to"
     )
+    agent_version: int | None = Field(
+        default=None,
+        description="Agent version that sessions are recorded against. Default: the latest.",
+    )
 
     @classmethod
     def from_env(cls) -> KitaruSettings:
         enabled = os.environ.get("KITARU_ENABLED", "").strip().lower() in {"1", "true", "yes"}
-        return cls(enabled=enabled, agent=os.environ.get("KITARU_AGENT", "").strip() or None)
+        version = os.environ.get("KITARU_AGENT_VERSION", "").strip()
+        return cls(
+            enabled=enabled,
+            agent=os.environ.get("KITARU_AGENT", "").strip() or None,
+            agent_version=int(version) if version else None,
+        )
 
 
 class Settings(BaseModel):
@@ -115,6 +124,21 @@ class Settings(BaseModel):
     @property
     def active(self) -> ModelProfile:
         return self.profiles[self.profile]
+
+    def profile_for_model(self, model: str) -> str | None:
+        """The profile that runs ``model``, by model name. Provider prefixes are ignored,
+        so ``openai-chat:quasar-1-2-358b`` finds the profile whose model is
+        ``quasar-1-2-358b``."""
+        name = model.rsplit(":", 1)[-1].strip()
+        for profile_name, profile in self.profiles.items():
+            if profile.model == name:
+                return profile_name
+        return None
+
+    def pricing_for_model(self, model: str | None) -> Pricing:
+        """Price table for ``model``; the active profile's if the model is not configured."""
+        profile = self.profile_for_model(model) if model else None
+        return self.profiles[profile].pricing if profile else self.active.pricing
 
     def with_profile(self, name: str | None) -> Settings:
         """Return a copy that runs the agent on profile ``name``. This is the model swap."""

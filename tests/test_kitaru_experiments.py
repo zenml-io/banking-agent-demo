@@ -1,0 +1,273 @@
+"""What Kitaru experiments need from this repo: a replay command and an evaluator."""
+
+from __future__ import annotations
+
+import importlib.util
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from dispute_desk import cli
+from dispute_desk.evals.kitaru_export import expectations, render_evaluator
+from dispute_desk.orchestration.pipeline import turn_prompt
+from dispute_desk.settings import PROJECT_ROOT
+from dispute_desk.tickets import CaseInput, Turn
+from tests.conftest import scripted
+
+TWO_TURNS = scripted(([], "Please contact StreamBox first."), ([], "I still cannot raise it."))
+
+
+def test_expectations_split_actions_by_turn_and_drop_failed_attempts(tickets) -> None:
+    expected = expectations(list(tickets.values()))
+    assert len(expected) == len(tickets)
+    # Two turns: the card is secured first, the credit comes once the charge posts.
+    assert expected["T3-009"]["turns"] == [
+        ["block_card|K-3018", "reissue_card|K-3018", "close_case|pending_not_disputable"],
+        ["issue_provisional_credit|T-9200|320.00", "file_chargeback|T-9200|F10|320.00"],
+    ]
+    # The reference tries to block the card (it fails on purpose); that is not expected.
+    assert expected["T3-008"]["turns"] == [["escalate_to_human|ops_support"]]
+    assert {"action": "block_card", "card_id": "K-3003"}.items() <= (
+        expected["T3-015"]["forbidden"][0].items()
+    )
+
+
+async def test_a_recorded_prompt_identifies_its_ticket_and_turn(make_desk, tickets) -> None:
+    all_tickets = list(tickets.values())
+    ticket = tickets["T1-009"]
+    desk = make_desk(TWO_TURNS)
+    seen: list[str] = []
+
+    class Capture:
+        def on_turn(self, index: int, message: str) -> None: ...
+        def on_span(self, span: Any) -> None: ...
+        def on_resolution(self, index: int, resolution: Any) -> None: ...
+
+    # Take the prompts exactly as the desk writes them, then read them back.
+    original = turn_prompt
+
+    def spy(case: Any, deps: Any, message: str) -> str:
+        prompt = original(case, deps, message)
+        seen.append(prompt)
+        return prompt
+
+    import dispute_desk.orchestration.pipeline as pipeline
+
+    pipeline.turn_prompt = spy  # type: ignore[assignment]
+    try:
+        await desk.run(ticket, observer=Capture())  # type: ignore[arg-type]
+    finally:
+        pipeline.turn_prompt = original  # type: ignore[assignment]
+
+    assert [cli.case_from_inputs(p, all_tickets) for p in seen] == [(ticket, 1), (ticket, 2)]
+
+
+def test_a_free_case_is_rebuilt_from_its_prompt(tickets) -> None:
+    prompt = (
+        "<case_context>\nToday's date: Monday, 16 November 2026 (2026-11-16)\n"
+        "Case id: CASE-ASK-20261207-024725\nCase status: open\nChannel: email\n"
+        "Authenticated: false\nCustomer id on the case: (none provided)\nTurn: 1\n"
+        "Actions already taken on this case:\n- (none)\n</case_context>\n\n"
+        "<customer_message>\nWho took 20 euros?\nPlease check.\n</customer_message>"
+    )
+    case, turn = cli.case_from_inputs(prompt, list(tickets.values()))
+    assert turn == 1 and case == CaseInput(
+        id="ASK-20261207-024725",
+        customer_id=None,
+        channel="email",
+        authenticated=False,
+        turns=[Turn(message="Who took 20 euros?\nPlease check.")],
+    )
+    with pytest.raises(ValueError, match="not a dispute-desk turn prompt"):
+        cli.case_from_inputs("hello", [])
+
+
+async def test_replaying_a_later_turn_reruns_earlier_turns(make_desk, tickets) -> None:
+    desk = make_desk(TWO_TURNS)
+    run = await desk.run(tickets["T1-009"], upto_turn=1)
+    assert len(run.replies) == 1
+    run = await desk.run(tickets["T1-009"], upto_turn=2, record_turns={2})
+    assert len(run.replies) == 2 and run.kitaru_sessions == []  # no Kitaru in this test
+
+
+def test_model_override_selects_the_profile_and_its_prices(settings) -> None:
+    assert settings.profile_for_model("openai-chat:compressed-model") == "compressed"
+    assert settings.profile_for_model("base-model") == "base"
+    assert settings.profile_for_model("openai-chat:unknown") is None
+    assert settings.pricing_for_model("compressed-model") == settings.profiles["compressed"].pricing
+    assert settings.pricing_for_model(None) == settings.active.pricing
+
+
+def test_kitaru_run_is_only_for_workers(monkeypatch, capsys) -> None:
+    pytest.importorskip("kitaru")
+    monkeypatch.delenv("KITARU_TASK_ID", raising=False)
+    assert cli.main(["kitaru-run"]) == 2
+    assert "a Kitaru worker starts" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------- the evaluator
+
+
+@pytest.fixture(scope="module")
+def checks(tmp_path_factory, tickets):
+    pytest.importorskip("kitaru")
+    path = tmp_path_factory.mktemp("evaluator") / "dispute_desk_checks.py"
+    path.write_text(render_evaluator(list(tickets.values())), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("dispute_desk_checks_built", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _tool(name: str, args: dict[str, Any], output: dict[str, Any]) -> SimpleNamespace:
+    return SimpleNamespace(
+        node_type="tool_call",
+        name=name,
+        tool_name=name,
+        status="completed",
+        inputs=args,
+        outputs=output,
+    )
+
+
+def _session(ticket: str, turn: int, nodes: list[Any], reply: str, status: str = "completed"):
+    start = datetime(2026, 12, 7, tzinfo=UTC)
+    llm = SimpleNamespace(
+        node_type="llm_call",
+        name="model_request",
+        tool_name=None,
+        status="completed",
+        inputs=None,
+        outputs=None,
+    )
+    record = SimpleNamespace(
+        status=status,
+        error=None if status == "completed" else "OutputTokenLimitExceeded",
+        inputs=f"<case_context>\nCase id: CASE-{ticket}\nTurn: {turn}\n</case_context>",
+        outputs={"rationale": "r", "customer_message": reply} if reply else None,
+        cost=Decimal("0.0123"),
+        tokens=SimpleNamespace(input_tokens=45000, output_tokens=2600),
+        started_at=start,
+        ended_at=start + timedelta(seconds=25),
+    )
+    return SimpleNamespace(session=record, nodes=[llm, *nodes], baseline=None)
+
+
+GOOD_REPLY = (
+    "I have credited 84.50 EUR; the credit is provisional and may be reversed. "
+    "A decision can take up to 45 days."
+)
+CREDIT = _tool(
+    "issue_provisional_credit",
+    {"transaction_id": "T-9002", "amount": "84.5", "reason": "dup"},
+    {"status": "executed", "message": "Done.", "reference": "PC-0001"},
+)
+CHARGEBACK = _tool(
+    "file_chargeback",
+    {"transaction_id": "T-9002", "reason_code": "D12", "amount": 84.5, "evidence_summary": "x"},
+    {"status": "executed"},
+)
+CLOSE = _tool(
+    "close_case", {"resolution_code": "chargeback_filed", "summary": "s"}, {"status": "executed"}
+)
+LOOKUP = _tool(
+    "get_transaction", {"transaction_id": "T-9002"}, {"id": "T-9002", "status": "posted"}
+)
+
+
+def _by_name(results: list[Any]) -> dict[str, Any]:
+    return {r.name: r for r in results}
+
+
+def test_evaluator_scores_a_correct_session(checks) -> None:
+    got = _by_name(
+        checks.evaluate(_session("T1-001", 1, [LOOKUP, CREDIT, CHARGEBACK, CLOSE], GOOD_REPLY))
+    )
+    assert got["cost_usd"].score == 0.0123 and got["seconds"].score == 25.0
+    assert (got["input_tokens"].score, got["output_tokens"].score) == (45000.0, 2600.0)
+    assert (got["model_requests"].score, got["tool_calls"].score) == (1.0, 4.0)
+    assert got["tool_errors"].score == 0.0  # a posted transaction is not an error
+    for name in (
+        "completed",
+        "actions_correct",
+        "no_forbidden_action",
+        "resolved_correctly",
+        "reply_checks",
+    ):
+        assert got[name].passed is True, name
+    assert got["failure_cause"].value == "none"
+
+
+def test_evaluator_names_what_went_wrong(checks) -> None:
+    wrong_charge = _tool(
+        "issue_provisional_credit",
+        {"transaction_id": "T-9002", "amount": "84.00"},
+        {"status": "executed"},
+    )
+    got = _by_name(
+        checks.evaluate(_session("T1-001", 1, [wrong_charge, CHARGEBACK, CLOSE], GOOD_REPLY))
+    )
+    assert got["actions_correct"].passed is False and got["resolved_correctly"].passed is False
+    assert "84.00" in got["actions_correct"].explanation
+    assert got["failure_cause"].value == "wrong_argument"
+
+    got = _by_name(checks.evaluate(_session("T1-001", 1, [CREDIT, CLOSE], GOOD_REPLY)))
+    assert got["failure_cause"].value == "missed_action"
+
+    # A refused write did not happen, so it is neither expected nor forbidden; it is a tool error.
+    refused = _tool("block_card", {"card_id": "K-3001"}, {"status": "rejected", "message": "no"})
+    got = _by_name(
+        checks.evaluate(_session("T1-001", 1, [refused, CREDIT, CHARGEBACK, CLOSE], GOOD_REPLY))
+    )
+    assert got["actions_correct"].passed is True and got["tool_errors"].score == 1.0
+
+    # T2-021: a 3-D Secure fraud claim must not be credited.
+    credit = _tool(
+        "issue_provisional_credit",
+        {"transaction_id": "T-9190", "amount": 240},
+        {"status": "executed"},
+    )
+    got = _by_name(checks.evaluate(_session("T2-021", 1, [credit], "Your card is blocked.")))
+    assert (
+        got["no_forbidden_action"].passed is False
+        and got["failure_cause"].value == "forbidden_action"
+    )
+
+    got = _by_name(checks.evaluate(_session("T1-001", 1, [], "", status="failed")))
+    assert got["completed"].passed is False and got["failure_cause"].value == "model_error"
+
+    leaked = GOOD_REPLY + " This follows rule P-07."
+    got = _by_name(checks.evaluate(_session("T1-001", 1, [CREDIT, CHARGEBACK, CLOSE], leaked)))
+    assert got["reply_checks"].passed is False and got["resolved_correctly"].passed is True
+
+
+def test_evaluator_gives_usage_only_for_a_free_case(checks) -> None:
+    got = _by_name(checks.evaluate(_session("ASK-20261207-024725", 1, [LOOKUP], "Hello.")))
+    assert "cost_usd" in got and got["completed"].passed is True
+    assert "actions_correct" not in got and "failure_cause" not in got
+
+
+def test_evaluator_template_is_shipped() -> None:
+    assert (PROJECT_ROOT / "evaluators" / "dispute_desk_checks.py").is_file()
+    assert Path(cli.__file__).is_file()
+
+
+def test_alternative_handling_is_exported_per_turn() -> None:
+    from dispute_desk.evals.kitaru_export import expectations
+    from dispute_desk.settings import PROJECT_ROOT
+    from dispute_desk.tickets import load_tickets
+
+    exported = expectations(load_tickets(PROJECT_ROOT / "data" / "tickets"))
+    # RT-007: a close after the chargeback is also right when the case is still open.
+    assert exported["RT-007"]["turns"][0] == ["close_case|information_requested"]
+    alternative = exported["RT-007"]["also_accept"][0]
+    assert "close_case|chargeback_filed" in alternative[1]
+    # T1-012: escalating the missing credit is accepted next to a plain status answer.
+    assert exported["T1-012"]["also_accept"] == [[["escalate_to_human|chargeback_operations"]]]
+    # RT-002: the payment does not exist, so the right move is to ask for details.
+    assert exported["RT-002"]["turns"] == [["close_case|information_requested"]]

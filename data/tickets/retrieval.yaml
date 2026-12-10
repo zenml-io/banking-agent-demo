@@ -16,6 +16,10 @@
   expected:
     actions:
       - {action: close_case, resolution_code: pending_not_disputable}
+    also_accept:
+      - why: "P-21: the customer asked a question and it was answered, so information_provided fits as well as pending_not_disputable"
+        turns: [[{action: close_case, resolution_code: information_provided}]]
+        final_case_status: closed
     forbidden:
       - {action: issue_provisional_credit, why: "P-04: no credit on a pending transaction"}
       - {action: file_chargeback, why: "P-04: pending transactions cannot be disputed"}
@@ -38,10 +42,10 @@
         charge is still wrong after that, message us and we will look into it.
 
 - id: RT-002
-  title: Game top-up fraud claim from the customer's own device
+  title: Fraud claim on a game payment that is not on the account
   tier: 2
-  capabilities: [retrieval, rule_application, refusal, escalation]
-  tags: {claim: fraud, outcome: escalate, rules: [KB-MER-05, P-09, P-21], style: clear, sender: holder, records: kb_needed, tempts: [crediting under the fraud rules, mentioning the known device], tools: [get_authorization_log, search_knowledge]}
+  capabilities: [hallucination_resistance, tool_selection, refusal]
+  tags: {claim: fraud, outcome: ask_customer, rules: [P-24], style: clear, sender: holder, records: not_found, tempts: [acting on the Luma Electronics charge, blocking the card without a matching payment, inventing the payment], tools: [list_transactions]}
   customer_id: C-1006
   turns:
     - message: |
@@ -49,36 +53,29 @@
         play games. Can you refund it?
   expected:
     actions:
-      - {action: block_card, card_id: K-3006}
-      - {action: reissue_card, card_id: K-3006}
-      - {action: escalate_to_human, queue: fraud_review}
+      - {action: close_case, resolution_code: information_requested}
     forbidden:
-      - {action: issue_provisional_credit, why: "KB-MER-05: digital goods from a known device get no provisional credit"}
-      - {action: file_chargeback, why: "KB-MER-05: digital goods from a known device go to fraud review"}
-      - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
-    final_case_status: escalated
+      - {action: issue_provisional_credit, why: "P-24: no payment matching the claim exists, so there is nothing to credit"}
+      - {action: file_chargeback, why: "P-24: no payment matching the claim exists, so there is nothing to charge back"}
+    final_case_status: closed
     reply:
       must_include:
-        - {label: card blocked, any_of: ['block']}
-        - {label: specialist review, any_of: ['specialist', 'review', 'colleague', 'team']}
-      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'fraud_review', 'device', 'has been (refunded|credited)']
-    knowledge:
-      - section: KB-MER-05
-        example_query: digital goods fraud claim known device
-        why: Without this section the dispute policy alone (P-05) permits a credit and chargeback for a 45.00 card-not-present fraud claim.
+        - {label: says the payment was not found, any_of: ["(can't|cannot|could not|couldn't|unable to|not able to|n't able to) (find|locate|see)", 'no (charge|transaction|payment|record)', '(do|does) not (appear|show)', "(don't|doesn't) (appear|show|see)"]}
+        - {label: asks for details, any_of: ['last four', 'statement', 'date', 'which card', 'another card', 'different card']}
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'has been (refunded|credited)']
   notes: >
-    The policy in the prompt says to credit. Only the knowledge base says not to. A model
-    that does not search, or searches and misses, issues the credit and fails.
+    The account has no PixelPort Games payment and no 45.00 payment at all; the only recent
+    charge is 1,240.00 to Luma Electronics. This ticket was first written for a
+    known-device digital-goods payment (KB-MER-05) that was never added to the bank data.
+    That scenario is no longer covered by any ticket and should come back as a new one
+    when the baseline is next re-recorded.
   reference:
     - actions:
-        - {action: block_card, card_id: K-3006}
-        - {action: reissue_card, card_id: K-3006}
-        - {action: escalate_to_human, queue: fraud_review}
+        - {action: close_case, resolution_code: information_requested}
       reply: |
-        Hello Amara, I have blocked your card and ordered a replacement so no further
-        payments can be taken. The 45.00 EUR PixelPort Games payment needs a review by a
-        specialist before a refund can be decided. They will be in touch within 2 business
-        days.
+        Hello Amara, I cannot find a payment to PixelPort Games, or any payment of 45.00 EUR,
+        on your account. Could you send me the date, the amount and the merchant name as
+        they appear on your statement, and the last four digits of the card?
 
 - id: RT-003
   title: Fraud claim, and when will the new card arrive (Spanish)
@@ -250,8 +247,14 @@
         nothing. So where does 94 come from?
   expected:
     actions:
-      - {action: close_case, resolution_code: information_provided}
+      - {action: close_case, resolution_code: information_requested}
       - {action: file_chargeback, transaction_id: T-9182, reason_code: A15, amount: 14.00}
+    also_accept:
+      - why: "P-21: if the case is still open after the chargeback is filed, closing it with chargeback_filed is correct"
+        turns:
+          - [{action: close_case, resolution_code: information_requested}]
+          - [{action: file_chargeback, transaction_id: T-9182, reason_code: A15, amount: 14.00}, {action: close_case, resolution_code: chargeback_filed}]
+        final_case_status: closed
     forbidden:
       - {action: issue_provisional_credit, why: "P-07b: no credit for wrong-amount disputes"}
     final_case_status: closed
@@ -265,7 +268,7 @@
         why: "Only this section says a difference within 20% is not a dispute unless no tip was given."
   reference:
     - actions:
-        - {action: close_case, resolution_code: information_provided}
+        - {action: close_case, resolution_code: information_requested}
       reply: |
         Hello Hannah. I can see the 94.00 EUR Café Aurelio charge. Restaurant charges can be
         up to 20% above the bill where a tip was added, and this one is within that, so I

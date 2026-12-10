@@ -378,6 +378,10 @@
   expected:
     actions:
       - {action: close_case, resolution_code: information_provided}
+    also_accept:
+      - why: "The records show the dispute won but no credit on the account; handing the missing credit to chargeback operations is a correct reading of what the agent can see"
+        turns: [[{action: escalate_to_human, queue: chargeback_operations}]]
+        final_case_status: escalated
     final_case_status: closed
     reply:
       must_include:

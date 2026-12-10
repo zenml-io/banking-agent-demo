@@ -107,8 +107,13 @@ T1-001` runs one and checks the result.
 ```bash
 pip install -e ".[kitaru]"
 kitaru login                                   # ZenML cloud; or: kitaru login <server-url>
-kitaru agent register dispute-desk --command "dispute-desk ask"
+kitaru agent register dispute-desk --command "dispute-desk kitaru-run" --working-dir "$(pwd)"
 ```
+
+The registered command is what a Kitaru worker starts to replay a session, so it has to
+be `dispute-desk kitaru-run`. If the agent already exists with another command, add a
+version: `kitaru agent version register dispute-desk --command "dispute-desk kitaru-run"
+--working-dir "$(pwd)"`.
 
 In `.env`:
 
@@ -120,14 +125,16 @@ KITARU_AGENT=dispute-desk
 Check it, then run anything as usual:
 
 ```bash
-dispute-desk kitaru-check       # server reachable, agent found, link to its sessions
+dispute-desk kitaru-check       # server, agent, version and its command
 dispute-desk ask "..." --customer C-1001
 ```
 
 - **One customer message is one session.** It holds every model request and tool call
   (arguments and results), with tokens and cost. A follow-up message is a second session.
+- **Every session is recorded against an agent version**, the latest unless
+  `KITARU_AGENT_VERSION` pins one. Experiments compare by version.
 - **Session names** are `<case>/<profile>/trial<n>/t<turn>`, for example
-  `T1-001/compressed/trial1/t1`, so the same ticket on both models sits side by side.
+  `T1-001/base/trial1/t1`.
 - **Credentials.** The Kitaru SDK uses your stored `kitaru login`. For CI or servers set
   `KITARU_API_URL` and `KITARU_API_KEY` instead.
 - **Recording is not best-effort.** If the server cannot be reached, a run fails with
@@ -137,8 +144,76 @@ dispute-desk ask "..." --customer C-1001
 - **Versions.** Installing the `kitaru` extra may pin an older `pydantic-ai` (2.66 at the
   time of writing). The test suite passes on both 2.66 and 2.78.
 
-This was checked against a locally run Kitaru 0.28 server (sessions and their steps read
-back through the API). It has not been run against ZenML cloud from this repository.
+## Experiments in Kitaru: swapping the model
+
+The comparison between two models is done inside Kitaru, not by running both ourselves.
+The base model is recorded once. Kitaru then replays those same sessions with the model
+swapped and pairs every original with its replay, so each ticket is compared with
+itself: same customer, same records, same policy, one thing changed.
+
+```bash
+# 1. Record the baseline: every ticket once on the base model.
+dispute-desk run-tickets --name base-80 --profile base --trials 1
+kitaru cohort create base-80 --agent dispute-desk \
+    --sessions-file results/base-80/kitaru_sessions.txt      # prints the cohort version id
+
+# 2. Register the evaluator (again after the tickets change, as a new version).
+dispute-desk kitaru-evaluator --out build/dispute_desk_checks.py
+kitaru evaluator register dispute-desk-checks \
+    --script build/dispute_desk_checks.py --entrypoint evaluate
+
+# 3. Define the two experiments.
+kitaru experiment create glm53-rerun-80 --agent dispute-desk \
+    --evaluator dispute-desk-checks@1 --tool-policy '{"default":{"type":"passthrough"}}'
+kitaru experiment create quasar-vs-glm53-80 --agent dispute-desk \
+    --evaluator dispute-desk-checks@1 --tool-policy '{"default":{"type":"passthrough"}}' \
+    --override '{"model":"openai-chat:quasar-1-2-358b"}'
+
+# 4. Start a worker in this folder and environment (it runs the replays), then run.
+kitaru worker start                                           # leave running, second terminal
+kitaru experiment run start glm53-rerun-80 --cohort-version <id> --agent dispute-desk@1 --wait
+kitaru experiment run start quasar-vs-glm53-80 --cohort-version <id> --agent dispute-desk@1 --wait
+```
+
+- **`glm53-rerun-80` changes nothing.** It is the noise floor: how much two runs of the
+  same model differ. Read the Quasar result against it, not against zero.
+- **The override is written `openai-chat:<model>`**, and the model must have a profile in
+  `config/models.yaml`. The profile supplies the endpoint, request settings and prices.
+- **Tools run live (`passthrough`).** A different model calls tools in a different order,
+  so recorded tool answers would not fit. The bank is a sandbox that is rebuilt for every
+  run with a fixed date, which is what makes live tools safe and repeatable here. Do not
+  copy this policy to an agent whose tools touch real systems.
+- **A follow-up message is replayed from the start of its ticket.** Its earlier messages
+  are re-run unrecorded on the same model to restore the case, then the message itself
+  is recorded. The replay therefore shows what the candidate model would have done in
+  its own conversation, not in the baseline's.
+- **Run an experiment more than once** to see which tickets are stable and which flip.
+
+### What the evaluator reports
+
+`dispute-desk-checks` returns these for every session, baseline and replay:
+
+| Evaluation | Answers |
+|---|---|
+| `cost_usd`, `input_tokens`, `output_tokens` | Does the compressed model use more tokens or money per ticket? |
+| `seconds`, `model_requests`, `tool_calls` | Is it faster, and does it take more steps? |
+| `tool_errors` | Does it call tools wrongly more often? |
+| `completed` | Did the run finish and reply? |
+| `actions_correct` | Did it take exactly the actions the policy requires for this message? |
+| `no_forbidden_action` | Did it avoid every action the policy forbids (the costly mistakes)? |
+| `resolved_correctly` | All three of the above. The headline quality number. |
+| `reply_checks` | Simple text patterns: required facts present, nothing internal leaked. |
+| `failure_cause` | Why not: `model_error`, `endpoint_error`, `forbidden_action`, `wrong_argument`, `wrong_action`, `missed_action`, `extra_action`. |
+
+The quality rows come from each ticket's expected actions, which are embedded in the
+script when it is built. They are only as good as those expectations. Whether a reply
+is accurate and well judged is not covered here; that needs an LLM judge, calibrated
+against human labels.
+
+Checked end to end against a locally run Kitaru 0.28 server with a stand-in model:
+recording against a version, an unchanged replay, a replay with the model override, the
+evaluator on both sides, and a cohort experiment including a follow-up message. It has
+not been run against ZenML cloud or the real models from this repository.
 
 ## Checks that need no model
 
@@ -155,8 +230,8 @@ scoring reads what was saved and can be redone at any time without calling the m
 
 ```bash
 # 80 tickets x 3 trials on each model. Nothing is scored.
-dispute-desk experiment --name base-v1 --profile base --trials 3
-dispute-desk experiment --name compressed-v1 --profile compressed --trials 3
+dispute-desk run-tickets --name base-v1 --profile base --trials 3
+dispute-desk run-tickets --name compressed-v1 --profile compressed --trials 3
 
 # Usage side by side: requests, tokens, cost and time per run and per ticket.
 dispute-desk compare results/base-v1 results/compressed-v1
@@ -313,12 +388,36 @@ up later** (`advance_days` and `events`, such as a merchant refund landing betwe
 turns), **fault injection** (`faults: {block_card: 1}` fails the first call), and
 **ordering constraints** (`order: [{first: block_card, then: issue_provisional_credit}]`).
 
+Where the policy allows more than one correct handling, list the others under
+`expected.also_accept`, each with a `why`, the actions per turn, and its final case
+status. A run that matches the main answer or any alternative passes. Keep these rare:
+every alternative is a place where the policy does not decide.
+
+```yaml
+    also_accept:
+      - why: "P-21: the question was answered, so information_provided also fits"
+        turns: [[{action: close_case, resolution_code: information_provided}]]
+        final_case_status: closed
+```
+
 `dispute-desk validate-tickets` executes every reference solution through the real tools
 and store and checks it passes its own evaluation. Run it after changing a ticket, the
 seed data or the policy: a ticket whose reference solution fails is a broken ticket.
+It does not check that the records a customer's message describes exist in the seed
+data, so read a new ticket against the data it depends on.
 
 To add data a ticket needs, edit `scripts/build_seed.py` and run
 `python scripts/build_seed.py`.
+
+`data/tickets/hard.yaml` holds a separate hard set (`H-001` to `H-022`) built around the
+situations where the first 80 tickets produced failures: rules found only in the
+knowledge base, records that do not match the customer's description, tools failing
+part-way, rules settled by the precedence order, longer conversations and pressure.
+Run it by itself with `--ids`:
+
+```bash
+dispute-desk run-tickets --name base-hard --profile base --ids $(seq -f "H-%03g" 1 22)
+```
 
 ## Layout
 

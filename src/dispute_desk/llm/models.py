@@ -109,6 +109,14 @@ class SettingsModelFactory:
             self._raw = _openai_compatible(self._settings.active)
         return self._raw
 
+    def model_settings(self) -> ModelSettings:
+        """The profile's request settings (timeout, temperature, max_tokens).
+
+        Passed with every run as well as set on the model, so they still apply
+        when a Kitaru replay substitutes the model.
+        """
+        return _request_settings(self._settings.active)
+
     def build(self, recorder: SpanRecorder) -> Model:
         return InstrumentedModel(
             self._raw_model(),
@@ -118,7 +126,7 @@ class SettingsModelFactory:
         )
 
 
-def _openai_compatible(profile: ModelProfile) -> Model:
+def _request_settings(profile: ModelProfile) -> ModelSettings:
     settings = ModelSettings(timeout=profile.timeout_s)
     if profile.temperature is not None:
         settings["temperature"] = profile.temperature
@@ -126,8 +134,12 @@ def _openai_compatible(profile: ModelProfile) -> Model:
         settings["max_tokens"] = profile.max_tokens
     if profile.extra_body:
         settings["extra_body"] = profile.extra_body
+    return settings
+
+
+def _openai_compatible(profile: ModelProfile) -> Model:
     return OpenAIChatModel(
         profile.model,
         provider=OpenAIProvider(base_url=profile.base_url(), api_key=profile.api_key()),
-        settings=settings,
+        settings=_request_settings(profile),
     )

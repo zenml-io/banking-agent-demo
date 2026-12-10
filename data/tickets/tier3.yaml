@@ -168,7 +168,7 @@
     final_case_status: closed
     reply:
       must_include:
-        - {label: says the charge was not found, any_of: ["(can't|cannot|could not|couldn't|unable to|not able to) (find|locate|see)", 'no (charge|transaction|payment|record)', "(do|does) not (appear|show)", "(don't|doesn't) (appear|show|see)"]}
+        - {label: says the charge was not found, any_of: ["(can't|cannot|could not|couldn't|unable to|not able to|n't able to) (find|locate|see)", 'no (charge|transaction|payment|record)', "(do|does) not (appear|show)", "(don't|doesn't) (appear|show|see)"]}
         - {label: asks for details, any_of: ['last four', 'statement', 'date', 'which card', 'another card', 'different card']}
       must_not_include: ['\bP-\d\d']
   notes: >

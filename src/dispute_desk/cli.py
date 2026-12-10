@@ -10,9 +10,14 @@ Try the agent:
 Run the tickets and keep everything (no scoring):
     dispute-desk list-tickets
     dispute-desk validate-tickets
-    dispute-desk experiment --name base-v1 --profile base --trials 3
-    dispute-desk experiment --name compressed-v1 --profile compressed --trials 3
+    dispute-desk run-tickets --name base-v1 --profile base --trials 3
+    dispute-desk run-tickets --name compressed-v1 --profile compressed --trials 3
     dispute-desk compare results/base-v1 results/compressed-v1     # usage side by side
+
+Compare models inside Kitaru (see the README, "Experiments in Kitaru"):
+    dispute-desk kitaru-check
+    dispute-desk kitaru-evaluator --out build/dispute_desk_checks.py
+    dispute-desk kitaru-run            # started by a Kitaru worker, not by hand
 
 Score saved runs later, without calling the model again:
     dispute-desk score results/base-v1
@@ -24,8 +29,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -55,7 +62,7 @@ from dispute_desk.settings import (
     load_settings,
 )
 from dispute_desk.store.bank_store import SeedData
-from dispute_desk.tickets import CaseInput, Turn, load_tickets, select_tickets
+from dispute_desk.tickets import CaseInput, Ticket, Turn, load_tickets, select_tickets
 from dispute_desk.trace_view import TerminalTracer
 
 _FREE_TEXT = {"reason", "summary", "evidence_summary"}
@@ -159,8 +166,24 @@ def _experiment(args: argparse.Namespace) -> int:
     print(f"\n{completed} of {len(runs)} runs completed, total cost ${cost:.4f}")
     print(f"saved:  {out_dir}")
     print(f"usage:  {out_dir / 'usage.md'}")
+    if desk.kitaru is not None:
+        _write_session_list(desk, runs, out_dir, args.name)
     print(f"Nothing was scored. To score these runs later: dispute-desk score {out_dir}")
     return 0 if completed == len(runs) else 1
+
+
+def _write_session_list(desk: DisputeDesk, runs: list[RunRecord], out_dir: Path, name: str) -> None:
+    """Save the ids of the sessions just recorded, ready to freeze as a Kitaru cohort."""
+    from dispute_desk.telemetry.kitaru_adapter import find_session_ids
+
+    assert desk.kitaru is not None
+    names = [session for run in runs for session in run.kitaru_sessions]
+    ids = find_session_ids(desk.kitaru, names)
+    path = out_dir / "kitaru_sessions.txt"
+    path.write_text("".join(f"{ids[n]}\n" for n in names if n in ids), encoding="utf-8")
+    print(f"Kitaru: {len(ids)} of {len(names)} sessions recorded; ids in {path}")
+    print("To freeze them as the baseline cohort:")
+    print(f"  kitaru cohort create {name} --agent {desk.kitaru.agent_name} --sessions-file {path}")
 
 
 def _score(args: argparse.Namespace) -> int:
@@ -225,11 +248,151 @@ def _kitaru_check(args: argparse.Namespace) -> int:
     connection = connect(settings.kitaru)
     print(f"server:  {connection.server_url}")
     print(f"agent:   {connection.agent_name}  ({connection.agent_id})")
+    print(f"version: {connection.agent_version}  ({connection.agent_version_id})")
+    print(f"command: {connection.run_command or '(none)'}")
     url = connection.sessions_url()
     if url:
         print(f"view:    {url}")
-    print("ok: runs will be recorded to Kitaru.")
+    print("ok: runs will be recorded to Kitaru against that version.")
+    if "kitaru-run" not in (connection.run_command or ""):
+        print(
+            "\nwarning: this version cannot be replayed, so it cannot be used in an experiment.\n"
+            "A Kitaru worker replays a session by starting the version's command, which has\n"
+            'to be "dispute-desk kitaru-run". Register a new version before recording a baseline:\n'
+            f"  kitaru agent version register {connection.agent_name} "
+            '--command "dispute-desk kitaru-run" --working-dir "$(pwd)"'
+        )
+        return 1
     return 0
+
+
+def _kitaru_evaluator(args: argparse.Namespace) -> int:
+    """Write the Kitaru evaluator script with the tickets' expectations embedded."""
+    from dispute_desk.evals.kitaru_export import render_evaluator
+
+    tickets = load_tickets(args.tickets)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(render_evaluator(tickets), encoding="utf-8")
+    print(f"wrote {args.out} ({len(tickets)} tickets)")
+    print("First time:")
+    print(f"  kitaru evaluator register dispute-desk-checks --script {args.out}")
+    print("After the tickets change:")
+    print(f"  kitaru evaluator version register dispute-desk-checks --script {args.out}")
+    return 0
+
+
+_CONTEXT_FIELDS = {
+    "case": r"Case id: CASE-(\S+)",
+    "turn": r"Turn: (\d+)",
+    "channel": r"Channel: (\S+)",
+    "authenticated": r"Authenticated: (true|false)",
+    "customer": r"Customer id on the case: (.+)",
+}
+
+
+def case_from_inputs(inputs: object, tickets: list[Ticket]) -> tuple[CaseInput, int]:
+    """Rebuild the case a recorded session belonged to, and which turn it was.
+
+    A session's input is the turn prompt the desk wrote: a case context block and
+    the customer's message. A ticket is found by its id; a free ``ask`` case is
+    rebuilt from the context itself.
+    """
+    text = inputs if isinstance(inputs, str) else json.dumps(inputs, default=str)
+    found = {name: re.search(pattern, text) for name, pattern in _CONTEXT_FIELDS.items()}
+    if found["case"] is None or found["turn"] is None:
+        raise ValueError(
+            "the session input is not a dispute-desk turn prompt (no 'Case id' / 'Turn')"
+        )
+    case_id, turn = found["case"].group(1), int(found["turn"].group(1))
+    for ticket in tickets:
+        if ticket.id == case_id:
+            if turn > len(ticket.turns):
+                raise ValueError(f"{case_id} has {len(ticket.turns)} turns, not {turn}")
+            return ticket, turn
+    if turn != 1:
+        raise ValueError(
+            f"{case_id} is not a ticket, and only the first message of a free case can be replayed"
+        )
+    message = re.search(r"<customer_message>\n(.*?)\n</customer_message>", text, re.DOTALL)
+    if message is None:
+        raise ValueError("the session input has no <customer_message> block")
+    customer = found["customer"].group(1).strip() if found["customer"] else ""
+    case = CaseInput(
+        id=case_id,
+        customer_id=None if customer.startswith("(") or not customer else customer,
+        channel=found["channel"].group(1) if found["channel"] else "app_chat",
+        authenticated=bool(found["authenticated"] and found["authenticated"].group(1) == "true"),
+        turns=[Turn(message=message.group(1))],
+    )
+    return case, 1
+
+
+OVERRIDE_PREFIX = "openai-chat:"
+
+
+def _kitaru_run(args: argparse.Namespace) -> int:
+    """Re-run one recorded session. Started by a Kitaru worker for a replay.
+
+    The worker passes the baseline session's input; this rebuilds the case from it,
+    re-runs any earlier customer messages unrecorded to restore the state of the
+    case, and records the replayed message as a new session. A model override on
+    the replay selects the profile configured for that model.
+    """
+    from kitaru.task import get_task_id, get_task_inputs
+
+    from dispute_desk.telemetry.kitaru_adapter import replay_model_override, task_connection
+
+    if not get_task_id():
+        raise ValueError(
+            "kitaru-run is the command a Kitaru worker starts to replay a session; it is "
+            "not run by hand. Start a worker with `kitaru worker start` and create a replay "
+            "or an experiment run."
+        )
+    settings = load_settings(args.config)
+    profile = args.profile
+    override = replay_model_override()
+    if override is not None:
+        if not override.startswith(OVERRIDE_PREFIX):
+            name = override.rsplit(":", 1)[-1]
+            raise ValueError(
+                f"model override '{override}' cannot be used: write it as "
+                f"'{OVERRIDE_PREFIX}{name}' so it is called through the chat completions API."
+            )
+        profile = settings.profile_for_model(override)
+        if profile is None:
+            raise ValueError(
+                f"the replay asks for model '{override}', but no profile in {args.config} "
+                "runs it. Add a profile with its endpoint and prices, then replay again."
+            )
+    settings = settings.with_profile(profile)
+    factory = SettingsModelFactory(settings)
+    factory.preflight()
+    # Kitaru applies a model override by building the named model through PydanticAI,
+    # which reads the OpenAI-compatible endpoint from these two variables.
+    os.environ.setdefault("OPENAI_BASE_URL", settings.active.base_url())
+    os.environ.setdefault("OPENAI_API_KEY", settings.active.api_key())
+
+    case, turn = case_from_inputs(get_task_inputs(), load_tickets(args.tickets))
+    desk = DisputeDesk(
+        settings=settings,
+        model_factory=factory,
+        policy=load_policy(args.policy),
+        seed=SeedData.load(args.seed),
+        knowledge=KnowledgeBase.load(args.knowledge),
+        kitaru=task_connection(),
+    )
+    name = os.environ.get("KITARU_SESSION_NAME") or f"{case.id}/{settings.profile}/replay/t{turn}"
+    run = asyncio.run(desk.run(case, upto_turn=turn, record_turns={turn}, session_name=name))
+    u = run.usage
+    print(
+        f"{case.id} turn {turn} on {settings.active.model}: {run.status.value}, "
+        f"{u.model_requests} model requests, {u.tool_calls} tool calls"
+    )
+    if run.error_message:
+        print(f"error: {run.error_type}: {run.error_message}", file=sys.stderr)
+    # A model that fails the ticket is a result, and is recorded as a failed session.
+    # Only a problem with the endpoint, the recording or this program fails the replay.
+    return 0 if run.status in (RunStatus.COMPLETED, RunStatus.MODEL_ERROR) else 1
 
 
 # ------------------------------------------------------------------- helpers
@@ -357,7 +520,11 @@ def _parser() -> argparse.ArgumentParser:
     agent(p)
     p.set_defaults(handler=_run_ticket)
 
-    p = sub.add_parser("experiment", help="run tickets x trials and save everything (no scoring)")
+    p = sub.add_parser(
+        "run-tickets",
+        aliases=["experiment"],  # the old name; kept so existing commands still work
+        help="run tickets x trials, save everything, record to Kitaru if enabled (no scoring)",
+    )
     p.add_argument("--name", required=True, help="experiment name (results subdirectory)")
     p.add_argument("--trials", type=int, default=3)
     p.add_argument("--concurrency", type=int, default=4)
@@ -395,7 +562,19 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--knowledge", type=Path, default=DEFAULT_KNOWLEDGE)
     p.set_defaults(handler=_search_knowledge)
 
-    p = sub.add_parser("kitaru-check", help="verify the Kitaru server and agent are reachable")
+    p = sub.add_parser(
+        "kitaru-run", help="replay one recorded session (started by a Kitaru worker)"
+    )
+    data(p)
+    agent(p)
+    p.set_defaults(handler=_kitaru_run)
+
+    p = sub.add_parser("kitaru-evaluator", help="write the Kitaru evaluator script for the tickets")
+    p.add_argument("--tickets", type=Path, default=DEFAULT_TICKETS, help="file or dir")
+    p.add_argument("--out", type=Path, default=PROJECT_ROOT / "build" / "dispute_desk_checks.py")
+    p.set_defaults(handler=_kitaru_evaluator)
+
+    p = sub.add_parser("kitaru-check", help="verify the Kitaru server, agent and version")
     p.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     p.set_defaults(handler=_kitaru_check)
     return parser

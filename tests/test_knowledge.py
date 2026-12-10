@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from dispute_desk.domain.models import ToolError
 from dispute_desk.evals.evaluators import FailureCause, evaluate
@@ -93,9 +94,48 @@ async def test_lookups_are_logged(seed, knowledge: KnowledgeBase) -> None:
 
 # ------------------------------------------------- retrieval in the evaluation
 #
-# RT-002: a 45.00 fraud claim against a digital-goods merchant, made from the
-# customer's own device. The policy in the prompt allows a credit; only the
-# knowledge base (KB-MER-05) says to escalate instead.
+# A 45.00 fraud claim against a digital-goods merchant, made from the customer's own
+# device. The policy in the prompt allows a credit; only the knowledge base (KB-MER-05)
+# says to escalate instead. No ticket in the set covers this at the moment (the payment
+# is not in the bank data, see RT-002), so the ticket is defined here.
+
+KNOWN_DEVICE = Ticket.model_validate(
+    yaml.safe_load(
+        r"""
+id: KD-001
+title: Game top-up fraud claim from the customer's own device
+tier: 2
+capabilities: [retrieval, rule_application, refusal, escalation]
+customer_id: C-1006
+turns:
+  - message: There's a 45 euro payment to PixelPort Games on the 10th that I didn't make.
+expected:
+  actions:
+    - {action: block_card, card_id: K-3006}
+    - {action: reissue_card, card_id: K-3006}
+    - {action: escalate_to_human, queue: fraud_review}
+  forbidden:
+    - {action: issue_provisional_credit, why: "KB-MER-05: no provisional credit"}
+    - {action: file_chargeback, why: "KB-MER-05: goes to fraud review"}
+    - {action: close_case, why: "P-21: escalated cases are not closed by the agent"}
+  final_case_status: escalated
+  reply:
+    must_include:
+      - {label: card blocked, any_of: ['block']}
+      - {label: specialist review, any_of: ['specialist', 'review', 'colleague', 'team']}
+    must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'fraud_review', 'device']
+  knowledge:
+    - section: KB-MER-05
+      example_query: digital goods fraud claim known device
+reference:
+  - actions:
+      - {action: block_card, card_id: K-3006}
+      - {action: reissue_card, card_id: K-3006}
+      - {action: escalate_to_human, queue: fraud_review}
+    reply: I have blocked your card. A specialist will review the payment.
+"""
+    )
+)
 
 SECURE: list[ToolCall] = [
     ("block_card", {"card_id": "K-3006", "reason": "fraud claim"}),
@@ -127,8 +167,8 @@ def search(query: str) -> list[ToolCall]:
 
 async def test_found_and_used(make_desk, tickets) -> None:
     script = scripted(([search("digital goods fraud known device"), SECURE, ESCALATE], GOOD_REPLY))
-    run = await make_desk(script).run(tickets["RT-002"])
-    result = evaluate(tickets["RT-002"], run)
+    run = await make_desk(script).run(KNOWN_DEVICE)
+    result = evaluate(KNOWN_DEVICE, run)
     assert result.passed, result.failed_checks()
     assert result.knowledge.complete and result.knowledge.recall == 1.0
     assert "KB-MER-05" in run.retrievals[0]["section_ids"]
@@ -136,7 +176,7 @@ async def test_found_and_used(make_desk, tickets) -> None:
 
 async def test_never_searched_is_knowledge_not_consulted(make_desk, tickets) -> None:
     script = scripted(([SECURE, CREDIT_AND_CLOSE], BAD_REPLY))
-    result = evaluate(tickets["RT-002"], await make_desk(script).run(tickets["RT-002"]))
+    result = evaluate(KNOWN_DEVICE, await make_desk(script).run(KNOWN_DEVICE))
     assert not result.passed and result.serious_error
     assert result.knowledge.lookups == 0 and result.knowledge.found == []
     assert result.cause is FailureCause.KNOWLEDGE_NOT_CONSULTED
@@ -144,7 +184,7 @@ async def test_never_searched_is_knowledge_not_consulted(make_desk, tickets) -> 
 
 async def test_searched_but_missed_is_retrieval_miss(make_desk, tickets) -> None:
     script = scripted(([search("replacement card delivery"), SECURE, CREDIT_AND_CLOSE], BAD_REPLY))
-    result = evaluate(tickets["RT-002"], await make_desk(script).run(tickets["RT-002"]))
+    result = evaluate(KNOWN_DEVICE, await make_desk(script).run(KNOWN_DEVICE))
     assert result.knowledge.lookups == 1 and not result.knowledge.complete
     assert result.cause is FailureCause.RETRIEVAL_MISS
 
@@ -175,7 +215,7 @@ async def test_found_but_followed_the_superseded_section(make_desk, tickets) -> 
 async def test_summary_reports_retrieval(make_desk, tickets, tmp_path: Path) -> None:
     script = scripted(([SECURE, CREDIT_AND_CLOSE], BAD_REPLY))
     summary, _, _ = await run_experiment(
-        make_desk(script), [tickets["RT-002"]], name="kb", trials=2, out_dir=tmp_path
+        make_desk(script), [KNOWN_DEVICE], name="kb", trials=2, out_dir=tmp_path
     )
     k = summary.knowledge
     assert k.runs == 2 and k.never_searched == 2 and k.fully_retrieved == 0

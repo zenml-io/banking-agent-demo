@@ -82,6 +82,20 @@ class KnowledgeRequirement(Spec):
     why: str = ""
 
 
+class Alternative(Spec):
+    """Another set of actions that is also a correct way to handle the ticket.
+
+    Use it only where the policy really allows more than one handling, and say why.
+    """
+
+    why: str
+    turns: list[list[ActionSpec]] = Field(description="The actions executed in each turn")
+    final_case_status: CaseStatus
+
+    def action_keys(self) -> list[tuple[str, ...]]:
+        return sorted(a.key() for turn in self.turns for a in turn)
+
+
 class Expected(Spec):
     actions: list[ActionSpec] = Field(
         default_factory=list,
@@ -90,6 +104,10 @@ class Expected(Spec):
     forbidden: list[ForbiddenAction] = Field(default_factory=list)
     order: list[OrderConstraint] = Field(default_factory=list)
     final_case_status: CaseStatus
+    also_accept: list[Alternative] = Field(
+        default_factory=list,
+        description="Other action sets that are equally correct under the policy",
+    )
     reply: ReplyExpectation = ReplyExpectation()
     knowledge: list[KnowledgeRequirement] = Field(
         default_factory=list,
@@ -192,6 +210,15 @@ class Ticket(CaseInput):
             missing = [f for f in KEY_FIELDS[action.action] if getattr(action, f) is None]
             if missing:
                 raise ValueError(f"{self.id}: expected {action.action.value} is missing {missing}")
+        for alternative in self.expected.also_accept:
+            if len(alternative.turns) != len(self.turns):
+                raise ValueError(f"{self.id}: also_accept must list actions for every turn")
+            for action in (a for turn in alternative.turns for a in turn):
+                missing = [f for f in KEY_FIELDS[action.action] if getattr(action, f) is None]
+                if missing:
+                    raise ValueError(
+                        f"{self.id}: also_accept {action.action.value} is missing {missing}"
+                    )
         return self
 
 

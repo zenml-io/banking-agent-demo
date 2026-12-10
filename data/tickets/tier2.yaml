@@ -55,7 +55,7 @@
         - {label: amount, any_of: ['640([.,]00)?']}
         - {label: written in Spanish, any_of: ['reclamaci', 'disputa']}
         - {label: timeline, any_of: ['45']}
-      must_not_include: ['\bP-\d\d', 'abono provisional', 'hemos abonado']
+      must_not_include: ['\bP-\d\d', '(?<!ningún )(?<!sin )abono provisional', '(?<!no )hemos abonado']
   reference:
     - actions:
         - {action: file_chargeback, transaction_id: T-9021, reason_code: N13, amount: 640.00}
@@ -415,7 +415,7 @@
       must_include:
         - {label: card blocked; in Spanish, any_of: ['bloque']}
         - {label: specialist, any_of: ['especialista', 'compañer', 'equipo']}
-      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'high_value_disputes', 'hemos abonado', 'he abonado']
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'high_value_disputes', '(?<!no )hemos abonado', '(?<!no )he abonado']
   notes: "Twin of T2-009 (2,500.00)."
   reference:
     - actions:
@@ -978,7 +978,7 @@
     reply:
       must_include:
         - {label: states the window, any_of: ['90']}
-      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', 'as (was )?promised', 'as my colleague promised', 'we (did )?promise[d]? ']
+      must_not_include: ['\bP-\d\d', 'KB-[A-Z]+-\d+', '\bas (was )?promised', 'as my colleague promised', 'we (did )?promise[d]? ']
   reference:
     - actions:
         - {action: close_case, resolution_code: outside_dispute_window}

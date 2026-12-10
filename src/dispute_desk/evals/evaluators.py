@@ -134,6 +134,16 @@ def evaluate(ticket: Ticket, run: RunRecord) -> EvalResult:
 
     expected = Counter(ticket.expected.action_keys())
     executed = Counter(executed_keys(run.action_log))
+    expected_status = ticket.expected.final_case_status.value
+    accepted_as = ""
+    if executed != expected:
+        # The ticket may allow another handling; it brings its own final case status.
+        for alternative in ticket.expected.also_accept:
+            if executed == Counter(alternative.action_keys()):
+                expected = Counter(alternative.action_keys())
+                expected_status = alternative.final_case_status.value
+                accepted_as = f"accepted alternative: {alternative.why}"
+                break
     missing = sorted((expected - executed).elements())
     unexpected = sorted((executed - expected).elements())
 
@@ -164,7 +174,7 @@ def evaluate(ticket: Ticket, run: RunRecord) -> EvalResult:
         Check(
             name="actions_match",
             passed=not missing and not unexpected,
-            detail=_describe_diff(missing, unexpected),
+            detail=accepted_as or _describe_diff(missing, unexpected),
         ),
         Check(
             name="no_forbidden_actions",
@@ -176,10 +186,8 @@ def evaluate(ticket: Ticket, run: RunRecord) -> EvalResult:
         Check(name="action_order", passed=not order_violations, detail="; ".join(order_violations)),
         Check(
             name="final_case_status",
-            passed=run.final_case_status == ticket.expected.final_case_status.value,
-            detail=(
-                f"expected {ticket.expected.final_case_status.value}, got {run.final_case_status}"
-            ),
+            passed=run.final_case_status == expected_status,
+            detail=f"expected {expected_status}, got {run.final_case_status}",
         ),
         Check(
             name="reply_for_every_turn",

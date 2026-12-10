@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic_ai import capture_run_messages
 from pydantic_ai.exceptions import (
+    ModelAPIError,
     ModelContextWindowExceededError,
     UnexpectedModelBehavior,
     UsageLimitExceeded,
@@ -74,8 +75,25 @@ class DisputeDesk:
         self._knowledge = knowledge if knowledge is not None else KnowledgeBase([])
 
     async def run(
-        self, case: CaseInput, *, trial: int = 1, observer: RunObserver | None = None
+        self,
+        case: CaseInput,
+        *,
+        trial: int = 1,
+        observer: RunObserver | None = None,
+        upto_turn: int | None = None,
+        record_turns: set[int] | None = None,
+        session_name: str | None = None,
     ) -> RunRecord:
+        """Run a case and return everything that happened.
+
+        Args:
+            upto_turn: Stop after this customer turn (default: run them all).
+            record_turns: The turns to record to Kitaru (default: all). A replay of
+                turn N re-runs turns 1..N-1 unrecorded, to rebuild the state of the
+                case and the conversation, and records turn N only.
+            session_name: Kitaru session name for the recorded turn; the default is
+                ``<case>/<profile>/trial<n>/t<turn>``.
+        """
         observer = observer or NullObserver()
         run_id = uuid.uuid4().hex[:12]
         recorder = SpanRecorder(
@@ -100,6 +118,8 @@ class DisputeDesk:
         history: list[ModelMessage] = []
         try:
             for index, turn in enumerate(case.turns, start=1):
+                if upto_turn is not None and index > upto_turn:
+                    break
                 if index > 1:
                     store.clock.advance(days=turn.advance_days)
                     for event in turn.events:
@@ -108,7 +128,10 @@ class DisputeDesk:
                 recorder.turn = index
                 message = turn.message.strip()
                 observer.on_turn(index, message)
-                resolution, history = await self._turn(case, deps, record, message, history)
+                recorded = record_turns is None or index in record_turns
+                resolution, history = await self._turn(
+                    case, deps, record, message, history, to_kitaru=recorded, name=session_name
+                )
                 record.replies.append(resolution.customer_message)
                 record.rationales.append(resolution.rationale)
                 observer.on_resolution(index, resolution)
@@ -131,6 +154,11 @@ class DisputeDesk:
         record.usage = Usage.from_spans(recorder.spans)
         return record
 
+    @staticmethod
+    def _note_session(record: RunRecord, name: str, recording: bool) -> None:
+        if recording and name not in record.kitaru_sessions:
+            record.kitaru_sessions.append(name)
+
     async def _turn(
         self,
         case: CaseInput,
@@ -138,21 +166,27 @@ class DisputeDesk:
         record: RunRecord,
         message: str,
         history: list[ModelMessage],
+        *,
+        to_kitaru: bool = True,
+        name: str | None = None,
     ) -> tuple[Resolution, list[ModelMessage]]:
         """Handle one customer message. Returns the result and the updated conversation."""
-        session_name = f"{case.id}/{self.settings.profile}/trial{record.trial}/t{deps.turn}"
+        session_name = name or f"{case.id}/{self.settings.profile}/trial{record.trial}/t{deps.turn}"
+        recording = self.kitaru is not None and to_kitaru
         agent: Any = build_agent(
             self._models.build(deps.recorder), policy=self._policy, limits=self.settings.limits
         )
-        if self.kitaru is not None:
+        if recording and self.kitaru is not None:
             from dispute_desk.telemetry.kitaru_adapter import wrap_for_kitaru
 
             agent = wrap_for_kitaru(
                 agent,
                 connection=self.kitaru,
-                pricing=self.settings.active.pricing,
+                settings=self.settings,
                 session_name=session_name,
             )
+        settings_of = getattr(self._models, "model_settings", None)
+        model_settings = settings_of() if settings_of is not None else None
 
         limits = UsageLimits(request_limit=self.settings.limits.max_requests_per_turn)
         try:
@@ -166,6 +200,7 @@ class DisputeDesk:
                             deps=deps,
                             message_history=history or None,
                             usage_limits=limits,
+                            model_settings=model_settings,
                         )
                 finally:
                     if exchanged:
@@ -173,21 +208,30 @@ class DisputeDesk:
                             exchanged, mode="json"
                         )
         except EndpointError as exc:
+            self._note_session(record, session_name, recording)
             raise _RunFailed(RunStatus.ENDPOINT_ERROR, exc.cause) from exc
         except (
             UnexpectedModelBehavior,
             UsageLimitExceeded,
             ModelContextWindowExceededError,
         ) as exc:
+            # The session exists in Kitaru as a failed one. It belongs in the baseline:
+            # a ticket the model could not finish is a result, not a gap.
+            self._note_session(record, session_name, recording)
             raise _RunFailed(RunStatus.MODEL_ERROR, exc) from exc
+        except ModelAPIError as exc:
+            # The provider refused or failed the request (rate limit, outage, bad
+            # gateway). In a Kitaru replay with a model override the request goes
+            # through PydanticAI's own client, not ours, so it surfaces here.
+            self._note_session(record, session_name, recording)
+            raise _RunFailed(RunStatus.ENDPOINT_ERROR, exc) from exc
         except Exception as exc:
             # With recording on, the Kitaru adapter raises if it cannot create or
             # finish the session. Report that as what it is, not as a harness bug.
-            if self.kitaru is not None and type(exc).__module__.startswith("kitaru"):
+            if recording and type(exc).__module__.startswith("kitaru"):
                 raise _RunFailed(RunStatus.RECORDING_ERROR, exc) from exc
             raise
-        if self.kitaru is not None:
-            record.kitaru_sessions.append(session_name)
+        self._note_session(record, session_name, recording)
         record.messages = ModelMessagesTypeAdapter.dump_python(result.all_messages(), mode="json")
         return result.output, result.all_messages()
 

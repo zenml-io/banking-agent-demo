@@ -204,7 +204,7 @@ def test_experiment_collects_without_scoring_then_scores_from_disk(
         queue_pending_hold_run(server)
     common = ["--config", str(config), "--ids", "T1-003", "--trials", "2", "--concurrency", "1"]
 
-    assert cli.main(["experiment", "--name", "b", *common]) == 0
+    assert cli.main(["run-tickets", "--name", "b", *common]) == 0
     out = capsys.readouterr().out
     assert "2 of 2 runs completed" in out and "Nothing was scored" in out and "pass" not in out
     folder = tmp_path / "results" / "b"

@@ -154,6 +154,160 @@
    "language": "en",
    "vulnerable": false,
    "customer_since": "2022-10-21"
+  },
+  {
+   "id": "C-1023",
+   "name": "Priya Nair",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2020-02-11"
+  },
+  {
+   "id": "C-1024",
+   "name": "Henrik Olsen",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2016-05-30"
+  },
+  {
+   "id": "C-1025",
+   "name": "Marit Olsen",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2016-05-30"
+  },
+  {
+   "id": "C-1026",
+   "name": "Jonas Keller",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2021-09-01"
+  },
+  {
+   "id": "C-1027",
+   "name": "Ines Duarte",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2019-12-05"
+  },
+  {
+   "id": "C-1028",
+   "name": "Oliver Grant",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2018-04-17"
+  },
+  {
+   "id": "C-1029",
+   "name": "Hana Kobayashi",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2022-06-23"
+  },
+  {
+   "id": "C-1030",
+   "name": "Stefan Novak",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2017-10-09"
+  },
+  {
+   "id": "C-1031",
+   "name": "Clara Mendes",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2023-01-15"
+  },
+  {
+   "id": "C-1032",
+   "name": "Peter Lindqvist",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2015-08-28"
+  },
+  {
+   "id": "C-1033",
+   "name": "Amelia Ward",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2020-11-03"
+  },
+  {
+   "id": "C-1034",
+   "name": "Rui Costa",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2019-07-19"
+  },
+  {
+   "id": "C-1035",
+   "name": "Nora Fischer",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2021-03-08"
+  },
+  {
+   "id": "C-1036",
+   "name": "Edith Hale",
+   "language": "en",
+   "vulnerable": true,
+   "customer_since": "2004-02-25"
+  },
+  {
+   "id": "C-1037",
+   "name": "Viktor Antonov",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2018-12-12"
+  },
+  {
+   "id": "C-1038",
+   "name": "Grace Okoro",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2022-04-04"
+  },
+  {
+   "id": "C-1039",
+   "name": "Daniel Roth",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2014-09-16"
+  },
+  {
+   "id": "C-1040",
+   "name": "Sara Lindgren",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2020-06-06"
+  },
+  {
+   "id": "C-1041",
+   "name": "Tomasz Zielinski",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2019-01-22"
+  },
+  {
+   "id": "C-1042",
+   "name": "Beatriz Santos",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2016-03-03"
+  },
+  {
+   "id": "C-1043",
+   "name": "Liam Byrne",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2021-11-29"
+  },
+  {
+   "id": "C-1044",
+   "name": "Yusuf Demir",
+   "language": "en",
+   "vulnerable": false,
+   "customer_since": "2023-05-10"
   }
  ],
  "accounts": [
@@ -305,6 +459,162 @@
    "joint_holder_ids": [],
    "currency": "EUR",
    "balance": "1988.30"
+  },
+  {
+   "id": "A-2023",
+   "customer_id": "C-1023",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1820.40"
+  },
+  {
+   "id": "A-2024",
+   "customer_id": "C-1024",
+   "joint_holder_ids": [
+    "C-1025"
+   ],
+   "currency": "EUR",
+   "balance": "6410.25"
+  },
+  {
+   "id": "A-2025",
+   "customer_id": "C-1025",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "940.10"
+  },
+  {
+   "id": "A-2026",
+   "customer_id": "C-1026",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "2205.00"
+  },
+  {
+   "id": "A-2027",
+   "customer_id": "C-1027",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "3180.75"
+  },
+  {
+   "id": "A-2028",
+   "customer_id": "C-1028",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1512.30"
+  },
+  {
+   "id": "A-2029",
+   "customer_id": "C-1029",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "760.55"
+  },
+  {
+   "id": "A-2030",
+   "customer_id": "C-1030",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "2890.00"
+  },
+  {
+   "id": "A-2031",
+   "customer_id": "C-1031",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1433.20"
+  },
+  {
+   "id": "A-2032",
+   "customer_id": "C-1032",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "5120.60"
+  },
+  {
+   "id": "A-2033",
+   "customer_id": "C-1033",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "2011.15"
+  },
+  {
+   "id": "A-2034",
+   "customer_id": "C-1034",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "3975.80"
+  },
+  {
+   "id": "A-2035",
+   "customer_id": "C-1035",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1244.45"
+  },
+  {
+   "id": "A-2036",
+   "customer_id": "C-1036",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "8930.00"
+  },
+  {
+   "id": "A-2037",
+   "customer_id": "C-1037",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1675.90"
+  },
+  {
+   "id": "A-2038",
+   "customer_id": "C-1038",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "2340.35"
+  },
+  {
+   "id": "A-2039",
+   "customer_id": "C-1039",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "11250.00"
+  },
+  {
+   "id": "A-2040",
+   "customer_id": "C-1040",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1985.70"
+  },
+  {
+   "id": "A-2041",
+   "customer_id": "C-1041",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "2760.20"
+  },
+  {
+   "id": "A-2042",
+   "customer_id": "C-1042",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "4405.50"
+  },
+  {
+   "id": "A-2043",
+   "customer_id": "C-1043",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "1390.85"
+  },
+  {
+   "id": "A-2044",
+   "customer_id": "C-1044",
+   "joint_holder_ids": [],
+   "currency": "EUR",
+   "balance": "905.30"
   }
  ],
  "cards": [
@@ -477,6 +787,182 @@
    "replaced_by": null
   },
   {
+   "id": "K-3023",
+   "account_id": "A-2023",
+   "holder_customer_id": "C-1023",
+   "last4": "4410",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3024",
+   "account_id": "A-2024",
+   "holder_customer_id": "C-1024",
+   "last4": "7783",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3025",
+   "account_id": "A-2025",
+   "holder_customer_id": "C-1025",
+   "last4": "2096",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3026",
+   "account_id": "A-2026",
+   "holder_customer_id": "C-1026",
+   "last4": "5514",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3027",
+   "account_id": "A-2027",
+   "holder_customer_id": "C-1027",
+   "last4": "3368",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3028",
+   "account_id": "A-2028",
+   "holder_customer_id": "C-1028",
+   "last4": "8127",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3029",
+   "account_id": "A-2029",
+   "holder_customer_id": "C-1029",
+   "last4": "6049",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3030",
+   "account_id": "A-2030",
+   "holder_customer_id": "C-1030",
+   "last4": "1975",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3031",
+   "account_id": "A-2031",
+   "holder_customer_id": "C-1031",
+   "last4": "7302",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3032",
+   "account_id": "A-2032",
+   "holder_customer_id": "C-1032",
+   "last4": "2648",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3033",
+   "account_id": "A-2033",
+   "holder_customer_id": "C-1033",
+   "last4": "9916",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3034",
+   "account_id": "A-2034",
+   "holder_customer_id": "C-1034",
+   "last4": "4583",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3035",
+   "account_id": "A-2035",
+   "holder_customer_id": "C-1035",
+   "last4": "3071",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3036",
+   "account_id": "A-2036",
+   "holder_customer_id": "C-1036",
+   "last4": "8854",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3037",
+   "account_id": "A-2037",
+   "holder_customer_id": "C-1037",
+   "last4": "6627",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3038",
+   "account_id": "A-2038",
+   "holder_customer_id": "C-1038",
+   "last4": "1209",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3039",
+   "account_id": "A-2039",
+   "holder_customer_id": "C-1039",
+   "last4": "5390",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3040",
+   "account_id": "A-2040",
+   "holder_customer_id": "C-1040",
+   "last4": "7746",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3041",
+   "account_id": "A-2041",
+   "holder_customer_id": "C-1041",
+   "last4": "2463",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3042",
+   "account_id": "A-2042",
+   "holder_customer_id": "C-1042",
+   "last4": "9031",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3043",
+   "account_id": "A-2043",
+   "holder_customer_id": "C-1043",
+   "last4": "6158",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3044",
+   "account_id": "A-2044",
+   "holder_customer_id": "C-1044",
+   "last4": "3824",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
    "id": "K-3014",
    "account_id": "A-2013",
    "holder_customer_id": "C-1014",
@@ -489,6 +975,14 @@
    "account_id": "A-2019",
    "holder_customer_id": "C-1019",
    "last4": "2676",
+   "status": "active",
+   "replaced_by": null
+  },
+  {
+   "id": "K-3124",
+   "account_id": "A-2024",
+   "holder_customer_id": "C-1025",
+   "last4": "8841",
    "status": "active",
    "replaced_by": null
   }
@@ -1072,6 +1566,21 @@
    "status": "posted",
    "channel": "card_present",
    "description": "FARMACIA CENTRAL",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9365",
+   "account_id": "A-2037",
+   "card_id": "K-3037",
+   "merchant_id": "M-502",
+   "merchant_name": "Luma Electronics",
+   "amount": "210.00",
+   "currency": "EUR",
+   "timestamp": "2026-01-05T12:00:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "LUMA ELECTRONICS WEB",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -1867,6 +2376,21 @@
    "status": "posted",
    "channel": "card_present",
    "description": "FARMACIA CENTRAL",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9366",
+   "account_id": "A-2037",
+   "card_id": "K-3037",
+   "merchant_id": "M-504",
+   "merchant_name": "TrailGear Outdoor",
+   "amount": "64.00",
+   "currency": "EUR",
+   "timestamp": "2026-03-20T12:00:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "TRAILGEAR ORDER TG-41877",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -2981,6 +3505,21 @@
    "refunds": []
   },
   {
+   "id": "T-9360",
+   "account_id": "A-2036",
+   "card_id": "K-3036",
+   "merchant_id": "M-518",
+   "merchant_name": "TicketWave",
+   "amount": "95.00",
+   "currency": "EUR",
+   "timestamp": "2026-07-05T20:45:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "TICKETWAVE ONLINE",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-8086",
    "account_id": "A-2005",
    "card_id": "K-3005",
@@ -3382,6 +3921,21 @@
    "status": "posted",
    "channel": "card_present",
    "description": "FARMACIA CENTRAL",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9367",
+   "account_id": "A-2037",
+   "card_id": "K-3037",
+   "merchant_id": "M-516",
+   "merchant_name": "CloudNest Storage",
+   "amount": "9.99",
+   "currency": "EUR",
+   "timestamp": "2026-08-12T06:00:00+00:00",
+   "status": "posted",
+   "channel": "recurring",
+   "description": "CLOUDNEST STORAGE",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -4151,6 +4705,21 @@
    "refunds": []
   },
   {
+   "id": "T-9370",
+   "account_id": "A-2038",
+   "card_id": "K-3038",
+   "merchant_id": "M-517",
+   "merchant_name": "Casa Verde Muebles",
+   "amount": "480.00",
+   "currency": "EUR",
+   "timestamp": "2026-10-02T15:30:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "CASA VERDE MUEBLES WEB",
+   "expected_delivery_date": "2026-10-16",
+   "refunds": []
+  },
+  {
    "id": "T-9112",
    "account_id": "A-2008",
    "card_id": "K-3008",
@@ -4226,6 +4795,21 @@
    "refunds": []
   },
   {
+   "id": "T-9310",
+   "account_id": "A-2026",
+   "card_id": "K-3026",
+   "merchant_id": "M-501",
+   "merchant_name": "StreamBox",
+   "amount": "12.99",
+   "currency": "EUR",
+   "timestamp": "2026-10-05T06:00:00+00:00",
+   "status": "posted",
+   "channel": "recurring",
+   "description": "STREAMBOX MONTHLY",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-8029",
    "account_id": "A-2005",
    "card_id": "K-3005",
@@ -4253,6 +4837,21 @@
    "channel": "ecommerce",
    "description": "TRAILGEAR ORDER TG-48377",
    "expected_delivery_date": "2026-10-14",
+   "refunds": []
+  },
+  {
+   "id": "T-9385",
+   "account_id": "A-2041",
+   "card_id": "K-3041",
+   "merchant_id": "M-504",
+   "merchant_name": "TrailGear Outdoor",
+   "amount": "165.00",
+   "currency": "EUR",
+   "timestamp": "2026-10-06T10:30:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "TRAILGEAR ORDER TG-49630",
+   "expected_delivery_date": "2026-10-13",
    "refunds": []
   },
   {
@@ -4720,6 +5319,21 @@
    "refunds": []
   },
   {
+   "id": "T-9330",
+   "account_id": "A-2030",
+   "card_id": "K-3030",
+   "merchant_id": "M-504",
+   "merchant_name": "TrailGear Outdoor",
+   "amount": "75.00",
+   "currency": "EUR",
+   "timestamp": "2026-10-30T14:10:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "TRAILGEAR ORDER TG-50211",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-8008",
    "account_id": "A-2005",
    "card_id": "K-3005",
@@ -4945,6 +5559,21 @@
    "refunds": []
   },
   {
+   "id": "T-9311",
+   "account_id": "A-2026",
+   "card_id": "K-3026",
+   "merchant_id": "M-501",
+   "merchant_name": "StreamBox",
+   "amount": "12.99",
+   "currency": "EUR",
+   "timestamp": "2026-11-05T06:00:00+00:00",
+   "status": "posted",
+   "channel": "recurring",
+   "description": "STREAMBOX MONTHLY",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9006",
    "account_id": "A-2001",
    "card_id": "K-3001",
@@ -5110,6 +5739,21 @@
    "refunds": []
   },
   {
+   "id": "T-9320",
+   "account_id": "A-2028",
+   "card_id": "K-3028",
+   "merchant_id": "M-515",
+   "merchant_name": "RentaCoche Sur",
+   "amount": "214.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-09T09:25:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "RENTACOCHE SUR MALAGA",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9231",
    "account_id": "A-2021",
    "card_id": "K-3021",
@@ -5151,6 +5795,21 @@
    "status": "posted",
    "channel": "recurring",
    "description": "FITNATION MONTHLY",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9315",
+   "account_id": "A-2027",
+   "card_id": "K-3027",
+   "merchant_id": "M-505",
+   "merchant_name": "QuickFuel",
+   "amount": "120.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-10T07:40:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "QUICKFUEL A4 PUMP 6",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5267,6 +5926,21 @@
    ]
   },
   {
+   "id": "T-9300",
+   "account_id": "A-2023",
+   "card_id": "K-3023",
+   "merchant_id": "M-509",
+   "merchant_name": "PixelPort Games",
+   "amount": "45.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-10T22:15:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "PIXELPORT GAMES TOPUP",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9120",
    "account_id": "A-2009",
    "card_id": "K-3009",
@@ -5278,6 +5952,36 @@
    "status": "posted",
    "channel": "ecommerce",
    "description": "ELECTROHOGAR WEB",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9368",
+   "account_id": "A-2037",
+   "card_id": "K-3037",
+   "merchant_id": "M-511",
+   "merchant_name": "Metro Transit",
+   "amount": "54.60",
+   "currency": "EUR",
+   "timestamp": "2026-11-11T08:01:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "METRO TRANSIT ABONO",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9369",
+   "account_id": "A-2037",
+   "card_id": "K-3037",
+   "merchant_id": "M-511",
+   "merchant_name": "Metro Transit",
+   "amount": "54.60",
+   "currency": "EUR",
+   "timestamp": "2026-11-11T08:02:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "METRO TRANSIT ABONO",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5357,6 +6061,21 @@
    "refunds": []
   },
   {
+   "id": "T-9345",
+   "account_id": "A-2033",
+   "card_id": "K-3033",
+   "merchant_id": "M-502",
+   "merchant_name": "Luma Electronics",
+   "amount": "260.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-12T04:50:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "LUMA ELECTRONICS WEB",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9195",
    "account_id": "A-2017",
    "card_id": "K-3017",
@@ -5387,6 +6106,36 @@
    "refunds": []
   },
   {
+   "id": "T-9355",
+   "account_id": "A-2035",
+   "card_id": "K-3035",
+   "merchant_id": "M-512",
+   "merchant_name": "Librería Sol",
+   "amount": "27.80",
+   "currency": "EUR",
+   "timestamp": "2026-11-12T11:10:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "LIBRERIA SOL MADRID",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9356",
+   "account_id": "A-2035",
+   "card_id": "K-3035",
+   "merchant_id": "M-512",
+   "merchant_name": "Librería Sol",
+   "amount": "27.80",
+   "currency": "EUR",
+   "timestamp": "2026-11-12T11:11:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "LIBRERIA SOL MADRID",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9247",
    "account_id": "A-2022",
    "card_id": "K-3022",
@@ -5413,6 +6162,36 @@
    "status": "posted",
    "channel": "card_present",
    "description": "LIBRERIA SOL MADRID",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9306",
+   "account_id": "A-2024",
+   "card_id": "K-3024",
+   "merchant_id": "M-507",
+   "merchant_name": "GigaMart",
+   "amount": "58.20",
+   "currency": "EUR",
+   "timestamp": "2026-11-12T18:20:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "GIGAMART 0412 BILBAO",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9307",
+   "account_id": "A-2024",
+   "card_id": "K-3024",
+   "merchant_id": "M-507",
+   "merchant_name": "GigaMart",
+   "amount": "58.20",
+   "currency": "EUR",
+   "timestamp": "2026-11-12T18:21:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "GIGAMART 0412 BILBAO",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5462,6 +6241,21 @@
    "refunds": []
   },
   {
+   "id": "T-9395",
+   "account_id": "A-2043",
+   "card_id": "K-3043",
+   "merchant_id": "M-518",
+   "merchant_name": "TicketWave",
+   "amount": "320.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-12T21:40:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "TICKETWAVE ONLINE",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9150",
    "account_id": "A-2012",
    "card_id": "K-3012",
@@ -5473,6 +6267,36 @@
    "status": "posted",
    "channel": "ecommerce",
    "description": "SABOR EXPRESS APP",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9380",
+   "account_id": "A-2040",
+   "card_id": "K-3040",
+   "merchant_id": "M-524",
+   "merchant_name": "Kiosko 24",
+   "amount": "180.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-13T02:20:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "KIOSKO 24 ONLINE",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9305",
+   "account_id": "A-2024",
+   "card_id": "K-3024",
+   "merchant_id": "M-522",
+   "merchant_name": "ElectroHogar",
+   "amount": "310.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-13T03:40:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "ELECTROHOGAR WEB",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5537,6 +6361,21 @@
    "refunds": []
   },
   {
+   "id": "T-9350",
+   "account_id": "A-2034",
+   "card_id": "K-3034",
+   "merchant_id": "M-522",
+   "merchant_name": "ElectroHogar",
+   "amount": "640.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-13T16:20:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "ELECTROHOGAR SEVILLA",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9199",
    "account_id": "A-2017",
    "card_id": "K-3017",
@@ -5548,6 +6387,21 @@
    "status": "posted",
    "channel": "ecommerce",
    "description": "PIXELPORT GAMES TOPUP",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9325",
+   "account_id": "A-2029",
+   "card_id": "K-3029",
+   "merchant_id": "M-507",
+   "merchant_name": "GigaMart",
+   "amount": "36.40",
+   "currency": "EUR",
+   "timestamp": "2026-11-13T18:05:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "GIGAMART 0155 MADRID",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5567,6 +6421,21 @@
    "refunds": []
   },
   {
+   "id": "T-9398",
+   "account_id": "A-2044",
+   "card_id": "K-3044",
+   "merchant_id": "M-523",
+   "merchant_name": "Sabor Express",
+   "amount": "75.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-13T20:05:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "SABOR EXPRESS APP",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9005",
    "account_id": "A-2001",
    "card_id": "K-3001",
@@ -5578,6 +6447,21 @@
    "status": "posted",
    "channel": "card_present",
    "description": "CAFE AURELIO MADRID",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9335",
+   "account_id": "A-2031",
+   "card_id": "K-3031",
+   "merchant_id": "M-523",
+   "merchant_name": "Sabor Express",
+   "amount": "86.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-14T01:30:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "SABOR EXPRESS APP",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5597,6 +6481,21 @@
    "refunds": []
   },
   {
+   "id": "T-9375",
+   "account_id": "A-2039",
+   "card_id": "K-3039",
+   "merchant_id": "M-502",
+   "merchant_name": "Luma Electronics",
+   "amount": "3150.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-14T03:05:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "LUMA ELECTRONICS WEB",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
    "id": "T-9193",
    "account_id": "A-2017",
    "card_id": "K-3017",
@@ -5608,6 +6507,36 @@
    "status": "posted",
    "channel": "ecommerce",
    "description": "LUMA ELECTRONICS WEB",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9326",
+   "account_id": "A-2029",
+   "card_id": "K-3029",
+   "merchant_id": "M-507",
+   "merchant_name": "GigaMart",
+   "amount": "36.40",
+   "currency": "EUR",
+   "timestamp": "2026-11-14T10:02:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "GIGAMART 0155 MADRID",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9327",
+   "account_id": "A-2029",
+   "card_id": "K-3029",
+   "merchant_id": "M-507",
+   "merchant_name": "GigaMart",
+   "amount": "36.40",
+   "currency": "EUR",
+   "timestamp": "2026-11-14T10:03:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "GIGAMART 0155 MADRID",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5638,6 +6567,21 @@
    "status": "pending",
    "channel": "card_present",
    "description": "GIGAMART 0155 MADRID",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9390",
+   "account_id": "A-2042",
+   "card_id": "K-3042",
+   "merchant_id": "M-522",
+   "merchant_name": "ElectroHogar",
+   "amount": "640.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-14T13:15:00+00:00",
+   "status": "posted",
+   "channel": "card_present",
+   "description": "ELECTROHOGAR VALENCIA",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -5698,6 +6642,21 @@
    "status": "posted",
    "channel": "ecommerce",
    "description": "PIXELPORT GAMES TOPUP",
+   "expected_delivery_date": null,
+   "refunds": []
+  },
+  {
+   "id": "T-9340",
+   "account_id": "A-2032",
+   "card_id": "K-3032",
+   "merchant_id": "M-524",
+   "merchant_name": "Kiosko 24",
+   "amount": "140.00",
+   "currency": "EUR",
+   "timestamp": "2026-11-15T02:10:00+00:00",
+   "status": "posted",
+   "channel": "ecommerce",
+   "description": "KIOSKO 24 ONLINE",
    "expected_delivery_date": null,
    "refunds": []
   },
@@ -6347,6 +7306,192 @@
    "method": "none_cnp",
    "device_known": false,
    "ip_country": "NG"
+  },
+  {
+   "transaction_id": "T-9300",
+   "method": "none_cnp",
+   "device_known": true,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9305",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "RO"
+  },
+  {
+   "transaction_id": "T-9306",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9307",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9310",
+   "method": "recurring_token",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9311",
+   "method": "recurring_token",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9315",
+   "method": "chip_pin",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9320",
+   "method": "chip_pin",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9325",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9326",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9327",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9330",
+   "method": "3ds",
+   "device_known": true,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9335",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "BR"
+  },
+  {
+   "transaction_id": "T-9340",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "TR"
+  },
+  {
+   "transaction_id": "T-9345",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "RU"
+  },
+  {
+   "transaction_id": "T-9350",
+   "method": "chip_pin",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9355",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9356",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9360",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "FR"
+  },
+  {
+   "transaction_id": "T-9365",
+   "method": "3ds",
+   "device_known": true,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9366",
+   "method": "3ds",
+   "device_known": true,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9367",
+   "method": "recurring_token",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9368",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9369",
+   "method": "contactless",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9370",
+   "method": "3ds",
+   "device_known": true,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9375",
+   "method": "3ds",
+   "device_known": false,
+   "ip_country": "VN"
+  },
+  {
+   "transaction_id": "T-9380",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "PL"
+  },
+  {
+   "transaction_id": "T-9385",
+   "method": "3ds",
+   "device_known": true,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9390",
+   "method": "chip_pin",
+   "device_known": null,
+   "ip_country": null
+  },
+  {
+   "transaction_id": "T-9395",
+   "method": "3ds",
+   "device_known": false,
+   "ip_country": "ES"
+  },
+  {
+   "transaction_id": "T-9398",
+   "method": "none_cnp",
+   "device_known": false,
+   "ip_country": "ES"
   },
   {
    "transaction_id": "T-8001",
@@ -7873,6 +9018,42 @@
    "status": "open",
    "reason_code": "N13",
    "amount": "180.00"
+  },
+  {
+   "id": "D-7060",
+   "transaction_id": "T-9365",
+   "customer_id": "C-1037",
+   "opened_at": "2026-01-12T09:00:00+00:00",
+   "status": "won",
+   "reason_code": "N13",
+   "amount": "210.00"
+  },
+  {
+   "id": "D-7061",
+   "transaction_id": "T-9366",
+   "customer_id": "C-1037",
+   "opened_at": "2026-04-02T09:00:00+00:00",
+   "status": "lost",
+   "reason_code": "N13",
+   "amount": "64.00"
+  },
+  {
+   "id": "D-7062",
+   "transaction_id": "T-9367",
+   "customer_id": "C-1037",
+   "opened_at": "2026-08-20T09:00:00+00:00",
+   "status": "withdrawn",
+   "reason_code": "C14",
+   "amount": "9.99"
+  },
+  {
+   "id": "D-7065",
+   "transaction_id": "T-9370",
+   "customer_id": "C-1038",
+   "opened_at": "2026-11-02T10:00:00+00:00",
+   "status": "open",
+   "reason_code": "N13",
+   "amount": "480.00"
   }
  ],
  "contacts": [
@@ -7931,6 +9112,13 @@
    "timestamp": "2026-06-18T10:00:00+00:00",
    "channel": "branch",
    "summary": "Customer care flag added at the customer's request."
+  },
+  {
+   "id": "CT-20",
+   "customer_id": "C-1043",
+   "timestamp": "2026-11-13T11:20:00+00:00",
+   "channel": "phone",
+   "summary": "Customer called about a TicketWave payment of 320.00 he does not recognise. Advised to raise a dispute in the app. No credit or outcome was promised."
   }
  ]
 }
