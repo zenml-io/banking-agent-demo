@@ -109,6 +109,75 @@ def test_kitaru_run_is_only_for_workers(monkeypatch, capsys) -> None:
     assert "a Kitaru worker starts" in capsys.readouterr().err
 
 
+def test_kitaru_run_overwrites_preexisting_openai_env(monkeypatch, tmp_path) -> None:
+    """Pre-existing OPENAI_API_KEY (e.g. judge key) must not override the replay profile."""
+    pytest.importorskip("kitaru")
+    import os
+
+    import kitaru.task
+
+    from dispute_desk.orchestration.pipeline import DisputeDesk
+    from dispute_desk.orchestration.records import RunRecord, RunStatus, Usage
+    from dispute_desk.telemetry import kitaru_adapter
+
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        """
+profile: baseline
+profiles:
+  baseline:
+    model: base-model
+    base_url_env: TEST_BASE_URL
+    api_key_env: TEST_BASE_KEY
+  compressed:
+    model: compressed-model
+    base_url_env: TEST_COMP_URL
+    api_key_env: TEST_COMP_KEY
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "wrong-openai-judge-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://wrong.example/v1")
+    monkeypatch.setenv("TEST_COMP_URL", "https://compressed.example/v1")
+    monkeypatch.setenv("TEST_COMP_KEY", "compressed-secret-key")
+
+    monkeypatch.setattr(kitaru.task, "get_task_id", lambda: "task-123")
+    monkeypatch.setattr(
+        kitaru.task,
+        "get_task_inputs",
+        lambda: "Case id: CASE-T1-001\nTurn: 1\n",
+    )
+    monkeypatch.setattr(
+        kitaru_adapter,
+        "replay_model_override",
+        lambda: "openai-chat:compressed-model",
+    )
+    monkeypatch.setattr(kitaru_adapter, "task_connection", lambda: None)
+
+    captured_env: dict[str, str | None] = {}
+
+    async def fake_run(self, case, **kwargs):
+        captured_env["OPENAI_BASE_URL"] = os.environ.get("OPENAI_BASE_URL")
+        captured_env["OPENAI_API_KEY"] = os.environ.get("OPENAI_API_KEY")
+        return RunRecord(
+            run_id="r1",
+            ticket_id=case.id,
+            trial=1,
+            profile="compressed",
+            model="compressed-model",
+            status=RunStatus.COMPLETED,
+            usage=Usage(),
+        )
+
+    monkeypatch.setattr(DisputeDesk, "run", fake_run)
+    rc = cli.main(["kitaru-run", "--config", str(cfg)])
+    assert rc == 0
+    assert captured_env == {
+        "OPENAI_BASE_URL": "https://compressed.example/v1",
+        "OPENAI_API_KEY": "compressed-secret-key",
+    }
+
+
 # ------------------------------------------------------------- the evaluator
 
 

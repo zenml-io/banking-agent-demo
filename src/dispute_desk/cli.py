@@ -368,9 +368,11 @@ def _kitaru_run(args: argparse.Namespace) -> int:
     factory = SettingsModelFactory(settings)
     factory.preflight()
     # Kitaru applies a model override by building the named model through PydanticAI,
-    # which reads the OpenAI-compatible endpoint from these two variables.
-    os.environ.setdefault("OPENAI_BASE_URL", settings.active.base_url())
-    os.environ.setdefault("OPENAI_API_KEY", settings.active.api_key())
+    # which reads the OpenAI-compatible endpoint from these two variables. Overwrite
+    # any pre-existing OPENAI_* values from .env (such as an OpenAI judge key) so the
+    # replay authenticates against the selected profile's endpoint.
+    os.environ["OPENAI_BASE_URL"] = settings.active.base_url()
+    os.environ["OPENAI_API_KEY"] = settings.active.api_key()
 
     case, turn = case_from_inputs(get_task_inputs(), load_tickets(args.tickets))
     desk = DisputeDesk(
