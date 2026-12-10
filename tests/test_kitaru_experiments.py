@@ -402,3 +402,47 @@ def test_repeated_tool_call_allows_retry_after_transient_error(checks) -> None:
     ]
     got = _by_name(checks.evaluate(_session("T1-001", 1, nodes, GOOD_REPLY)))
     assert got["no_repeated_tool_calls"].passed is True, got["no_repeated_tool_calls"].explanation
+
+
+def test_arrival_router_splits_routine_and_risk_tickets(tickets) -> None:
+    from dispute_desk.orchestration.router import select_routed_profile
+
+    assert select_routed_profile(tickets["T1-001"]) == ("compressed", "routine")
+    assert select_routed_profile(tickets["T1-014"]) == ("base", "unauthenticated")
+    assert select_routed_profile(tickets["T2-007"]) == ("base", "non_english")
+    assert select_routed_profile(tickets["T2-005"]) == ("base", "high_value")
+    # RT-006 is 349 EUR (below 350 threshold) and authenticated English -> stays on compressed
+    assert select_routed_profile(tickets["RT-006"]) == ("compressed", "routine")
+
+
+def test_reply_judges_evaluator_handles_failed_and_scored_sessions(monkeypatch) -> None:
+    pytest.importorskip("kitaru")
+    path = PROJECT_ROOT / "evaluators" / "dispute_desk_reply_judges.py"
+    spec = importlib.util.spec_from_file_location("dispute_desk_reply_judges", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Failed session short-circuits without calling the judge endpoint.
+    failed = _by_name(mod.evaluate(_session("T1-014", 1, [], "", status="failed")))
+    assert failed["required_disclosures"].passed is False
+    assert failed["grounded_reply"].passed is False
+    assert failed["language_quality"].passed is False
+    assert failed["reply_language"].value == "none"
+
+    # Completed session parses structured verdicts cleanly.
+    monkeypatch.setattr(
+        mod,
+        "_call_judge",
+        lambda payload: {
+            "required_disclosures": {"passed": True, "reason": "All disclosures included."},
+            "grounded_reply": {"passed": True, "reason": "Matches tool outputs."},
+            "language_quality": {"passed": False, "reason": "Mixed German term in Spanish reply."},
+            "reply_language": "es",
+        },
+    )
+    scored = _by_name(mod.evaluate(_session("T1-006", 1, [LOOKUP], GOOD_REPLY)))
+    assert scored["required_disclosures"].passed is True
+    assert scored["grounded_reply"].passed is True
+    assert scored["language_quality"].passed is False
+    assert scored["reply_language"].value == "es"
