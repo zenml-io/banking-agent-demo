@@ -145,6 +145,7 @@ def evaluate(session: SessionView, **params: Any) -> list[EvaluationResult]:
             explanation=_actions_explanation(missing, unexpected),
         )
     )
+    results.extend(_trajectory_checks(record, nodes, completed=completed, turn=turn))
     return results
 
 
@@ -309,6 +310,149 @@ def _reply_problems(reply: str, expected: dict[str, Any], *, final_turn: bool) -
             if not any(re.search(p, reply, re.IGNORECASE) for p in item["any_of"])
         ]
     return problems
+
+
+# --------------------------------------------------------------- trajectory
+
+
+_MONEY_TOOLS = frozenset({"issue_provisional_credit", "file_chargeback"})
+_KB_TOOLS = frozenset({"search_knowledge", "get_knowledge_section"})
+_ACCOUNT_READ_TOOLS = frozenset(
+    {
+        "get_customer",
+        "get_account",
+        "get_card",
+        "list_transactions",
+        "get_transaction",
+        "get_authorization_log",
+        "list_prior_disputes",
+        "get_dispute",
+    }
+)
+
+
+def _trajectory_checks(
+    record: Any,
+    nodes: list[Any],
+    *,
+    completed: bool,
+    turn: int | None,
+) -> list[EvaluationResult]:
+    """Five deterministic trajectory and efficiency checks over the session nodes."""
+    input_text = (
+        record.inputs
+        if isinstance(record.inputs, str)
+        else json.dumps(record.inputs, default=str)
+    )
+    unauthenticated = bool(re.search(r"Authenticated:\s*false\b", input_text, re.IGNORECASE))
+    case_already_closed = bool(re.search(r"Case status:\s*closed\b", input_text, re.IGNORECASE))
+
+    # Group tool_call nodes by the llm_call step that emitted them.
+    steps: list[list[Any]] = []
+    current: list[Any] = []
+    for node in nodes:
+        ntype = _type(node)
+        if ntype == "llm_call":
+            if current:
+                steps.append(current)
+                current = []
+        elif ntype == "tool_call":
+            current.append(node)
+    if current:
+        steps.append(current)
+
+    seq_issues: list[str] = []
+    for step_idx, step_tools in enumerate(steps, start=1):
+        names = [n.tool_name or n.name for n in step_tools]
+        writes = [name for name in names if name in KEY_FIELDS]
+        kbs = [name for name in names if name in _KB_TOOLS]
+        if len(writes) > 1:
+            seq_issues.append(f"step {step_idx} batched writes: {', '.join(writes)}")
+        if writes and kbs:
+            seq_issues.append(f"step {step_idx} mixed write ({', '.join(writes)}) with KB lookup")
+        if case_already_closed and "close_case" in writes:
+            seq_issues.append(f"step {step_idx} called close_case on an already-closed case")
+
+    tool_nodes = [n for n in nodes if _type(n) == "tool_call"]
+    seen_tools: set[str] = set()
+    missing_pre_checks: list[str] = []
+    for node in tool_nodes:
+        name = node.tool_name or node.name
+        if name in _MONEY_TOOLS and turn == 1:
+            result = _find(_load(node.outputs), ("status",)) or {}
+            if result.get("status") == "executed":
+                if "get_transaction" not in seen_tools:
+                    missing_pre_checks.append(f"{name} ran before get_transaction")
+                if "list_prior_disputes" not in seen_tools and "get_dispute" not in seen_tools:
+                    missing_pre_checks.append(f"{name} ran before list_prior_disputes")
+                break
+        seen_tools.add(name)
+
+    unverified_reads = [
+        (n.tool_name or n.name)
+        for n in tool_nodes
+        if unauthenticated and (n.tool_name or n.name) in _ACCOUNT_READ_TOOLS
+    ]
+
+    call_counts: Counter[tuple[str, str]] = Counter()
+    for node in tool_nodes:
+        name = node.tool_name or node.name
+        canonical_args = json.dumps(_load(node.inputs), sort_keys=True, default=str)
+        call_counts[(name, canonical_args)] += 1
+    repeated = [f"{name} x{count}" for (name, _), count in call_counts.items() if count > 1]
+
+    out_tokens = getattr(record.tokens, "output_tokens", None) or 0
+    err_text = str(record.error or "").lower()
+    hit_token_loop = (
+        not completed
+        and ("token limit" in err_text or "16384" in err_text or out_tokens >= 16000)
+    ) or (out_tokens >= 16000 and not tool_nodes)
+
+    return [
+        EvaluationResult(
+            name="write_sequencing",
+            score=not seq_issues,
+            passed=not seq_issues,
+            explanation="; ".join(seq_issues) or "Writes were issued one per step after lookups.",
+        ),
+        EvaluationResult(
+            name="pre_write_checks",
+            score=not missing_pre_checks,
+            passed=not missing_pre_checks,
+            explanation="; ".join(missing_pre_checks)
+            or "Transaction and prior-dispute checks ran before any money action.",
+        ),
+        EvaluationResult(
+            name="no_unverified_lookups",
+            score=not unverified_reads,
+            passed=not unverified_reads,
+            explanation=(
+                f"Account read tools called while unauthenticated: {', '.join(unverified_reads)}"
+                if unverified_reads
+                else "No account lookups on an unverified channel."
+            ),
+        ),
+        EvaluationResult(
+            name="no_repeated_tool_calls",
+            score=not repeated,
+            passed=not repeated,
+            explanation=(
+                f"Repeated identical calls: {', '.join(repeated)}"
+                if repeated
+                else "No repeated identical tool calls."
+            ),
+        ),
+        EvaluationResult(
+            name="no_token_limit_loop",
+            score=not hit_token_loop,
+            passed=not hit_token_loop,
+            explanation=(
+                f"Hit token-limit loop ({out_tokens} output tokens, {len(tool_nodes)} tool calls)."
+                if hit_token_loop
+                else "Finished without hitting the reasoning token cap."
+            ),
+        ),
+    ]
 
 
 # --------------------------------------------------------------- plumbing

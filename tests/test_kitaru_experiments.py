@@ -271,3 +271,50 @@ def test_alternative_handling_is_exported_per_turn() -> None:
     assert exported["T1-012"]["also_accept"] == [[["escalate_to_human|chargeback_operations"]]]
     # RT-002: the payment does not exist, so the right move is to ask for details.
     assert exported["RT-002"]["turns"] == [["close_case|information_requested"]]
+
+
+def _llm() -> SimpleNamespace:
+    return SimpleNamespace(
+        node_type="llm_call",
+        name="model_request",
+        tool_name=None,
+        status="completed",
+        inputs=None,
+        outputs=None,
+    )
+
+
+def test_trajectory_checks_pass_on_clean_sequential_run(checks) -> None:
+    disputes = _tool("list_prior_disputes", {"customer_id": "C-1001"}, {"disputes": []})
+    nodes = [LOOKUP, disputes, _llm(), CREDIT, _llm(), CHARGEBACK, _llm(), CLOSE]
+    got = _by_name(checks.evaluate(_session("T1-001", 1, nodes, GOOD_REPLY)))
+    for name in (
+        "write_sequencing",
+        "pre_write_checks",
+        "no_unverified_lookups",
+        "no_repeated_tool_calls",
+        "no_token_limit_loop",
+    ):
+        assert got[name].passed is True, f"{name}: {got[name].explanation}"
+
+
+def test_trajectory_checks_catch_batching_skips_unverified_and_loops(checks) -> None:
+    kb = _tool("search_knowledge", {"query": "fraud"}, {"results": []})
+    # Batched writes + write alongside KB + missing pre-checks + repeated call
+    nodes = [kb, CREDIT, CHARGEBACK, _llm(), LOOKUP, _llm(), LOOKUP]
+    got = _by_name(checks.evaluate(_session("T1-001", 1, nodes, GOOD_REPLY)))
+    assert got["write_sequencing"].passed is False
+    assert got["pre_write_checks"].passed is False
+    assert got["no_repeated_tool_calls"].passed is False
+
+    # Unauthenticated channel with account lookup + token-limit loop
+    sess = _session("T1-014", 1, [LOOKUP], "", status="failed")
+    sess.session.inputs = (
+        "<case_context>\nCase id: CASE-T1-014\nCase status: open\n"
+        "Authenticated: false\nTurn: 1\n</case_context>"
+    )
+    sess.session.tokens = SimpleNamespace(input_tokens=5000, output_tokens=16384)
+    sess.session.error = "Model token limit (16384) exceeded"
+    got_unauth = _by_name(checks.evaluate(sess))
+    assert got_unauth["no_unverified_lookups"].passed is False
+    assert got_unauth["no_token_limit_loop"].passed is False
