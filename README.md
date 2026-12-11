@@ -62,7 +62,8 @@ Both models come from CompactifAI (Multiverse Computing) through one OpenAI-comp
 endpoint and one API key: `glm-5-3` as the base model and `quasar-1-2-358b` as the
 compressed one. `.env` holds the endpoint (`COMPACTIFAI_BASE_URL`, preset to the EU
 region) and the key (`COMPACTIFAI_API_KEY`). Model ids and prices live in
-`config/models.yaml`; prices are 0 until you fill them in.
+`config/models.yaml`. The prices there were read from the provider's public pricing page
+on 7 December 2026; check them before relying on any cost figure.
 
 ## Try the agent
 
@@ -210,10 +211,40 @@ script when it is built. They are only as good as those expectations. Whether a 
 is accurate and well judged is not covered here; that needs an LLM judge, calibrated
 against human labels.
 
-Checked end to end against a locally run Kitaru 0.28 server with a stand-in model:
-recording against a version, an unchanged replay, a replay with the model override, the
-evaluator on both sides, and a cohort experiment including a follow-up message. It has
-not been run against ZenML cloud or the real models from this repository.
+The same script also returns five trajectory checks, computed from the recorded tool
+calls alone:
+
+| Evaluation | Answers |
+|---|---|
+| `write_sequencing` | Was each write action issued by itself, never batched or mixed with a knowledge search, and never a close on a closed case? |
+| `pre_write_checks` | Were the transaction and prior disputes looked up before any credit or chargeback? |
+| `no_unverified_lookups` | Were account lookups avoided on an unverified channel? |
+| `no_repeated_tool_calls` | Were identical calls repeated without a failure in between? |
+| `no_token_limit_loop` | Did the run finish without reasoning to the output-token limit? |
+
+### Reply judges (optional)
+
+`evaluators/dispute_desk_reply_judges.py` is a second evaluator that asks a judge model
+three yes/no questions about the customer reply: are required disclosures present, is
+every claim grounded in the session's tool results, and is the language right. It also
+reports the reply language. It calls OpenAI and needs `OPENAI_API_KEY` in the
+environment or in `.env`.
+
+```bash
+kitaru evaluator register dispute-desk-reply-judges \
+  --script evaluators/dispute_desk_reply_judges.py --entrypoint evaluate
+```
+
+The judges have not been calibrated against human labels. Treat their pass rates as a
+signal to look at a session, not as a measure of reply quality.
+
+### Routing between the two models (optional)
+
+`dispute-desk kitaru-run --routed` picks the model per ticket when it arrives, using
+rules in `src/dispute_desk/orchestration/router.py`: unverified customers, messages in
+Spanish or German, and stated amounts of 350 EUR or more go to the base model, and
+everything else goes to the compressed one. The rules are a simple illustration written
+for this ticket set, not a general router.
 
 ## Checks that need no model
 
@@ -229,7 +260,7 @@ Running and scoring are separate steps. Running calls the model and saves everyt
 scoring reads what was saved and can be redone at any time without calling the model.
 
 ```bash
-# 80 tickets x 3 trials on each model. Nothing is scored.
+# Every ticket x 3 trials on each model. Nothing is scored.
 dispute-desk run-tickets --name base-v1 --profile base --trials 3
 dispute-desk run-tickets --name compressed-v1 --profile compressed --trials 3
 
@@ -326,7 +357,8 @@ tests check that query really does return the section.
 
 ## Tickets
 
-80 tickets ship in `data/tickets/`, across three tiers. Each one starts from a situation
+102 tickets ship in `data/tickets/`: a main set of 80 across three tiers, and a hard set
+of 22 (see below). Each one starts from a situation
 in the bank data and the rule that decides it; the customer's message is written last, so
 every ticket has one correct outcome that can be checked.
 
@@ -428,7 +460,8 @@ config/
 knowledge/               three documents the agent has to search
 data/
   seed.json              generated bank state (scripts/build_seed.py)
-  tickets/               tier1.yaml, tier2.yaml, tier3.yaml, retrieval.yaml
+  tickets/               tier1.yaml, tier2.yaml, tier3.yaml, retrieval.yaml, hard.yaml
+evaluators/              Kitaru evaluators: rule and trajectory checks, reply judges
 src/dispute_desk/
   agents/                the agent: prompt, result type, factory
   tools/                 10 read, 6 write, 2 knowledge tools; tracing; fault injection
@@ -436,7 +469,7 @@ src/dispute_desk/
   knowledge/             section loader and BM25 retriever
   policy/                policy loader
   llm/                   model factory and per-request instrumentation
-  orchestration/         runs a case turn by turn; run records; observers
+  orchestration/         runs a case turn by turn; run records; observers; model router
   telemetry/             spans; optional Kitaru adapter
   evals/                 scoring, summary, reports, experiment runner
   domain/                enums, records, action identity
@@ -444,7 +477,7 @@ src/dispute_desk/
   trace_view.py          live terminal trace
   settings.py            configuration
   cli.py
-tests/                   118 tests; no real model is called
+tests/                   no real model is called
 ```
 
 ## Design decisions worth knowing
@@ -464,10 +497,9 @@ tests/                   118 tests; no real model is called
 
 ## Limitations
 
-- **Real runs so far are informal.** The earlier multi-agent version was run by hand on
-  one ticket with both models. This single-agent version has been exercised with scripted
-  models and against a local stub of the HTTP API, not yet against CompactifAI. Expect to
-  adjust the prompt, `max_tokens` and reasoning settings on first contact.
+- **The prompt has been tuned on these tickets.** Rules were added to the agent's prompt
+  after reading failures on this ticket set, so results on it overstate how the agent
+  would do on unseen cases. Write fresh tickets before drawing conclusions.
 - **Scoring is provisional**, as noted above.
 - **The policy is illustrative.** It borrows the shape of real dispute handling but is
   not any bank's, network's or regulator's rules. Have a payments specialist review it
