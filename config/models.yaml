@@ -1,6 +1,6 @@
 # Model profiles and which one runs the agent.
 #
-# Both models are served by CompactifAI (Multiverse Computing) through one
+# Both models are served by CompactifAI through one
 # OpenAI-compatible endpoint and one API key, set in .env:
 #   COMPACTIFAI_BASE_URL   e.g. https://api-eu.compactif.ai/v1
 #   COMPACTIFAI_API_KEY

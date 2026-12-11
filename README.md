@@ -58,7 +58,7 @@ pip install -e ".[dev]"
 cp .env.example .env            # then add your CompactifAI API key
 ```
 
-Both models come from CompactifAI (Multiverse Computing) through one OpenAI-compatible
+Both models come from CompactifAI through one OpenAI-compatible
 endpoint and one API key: `glm-5-3` as the base model and `quasar-1-2-358b` as the
 compressed one. `.env` holds the endpoint (`COMPACTIFAI_BASE_URL`, preset to the EU
 region) and the key (`COMPACTIFAI_API_KEY`). Model ids and prices live in
@@ -519,5 +519,6 @@ tests/                   no real model is called
   are comparable only if both models are served from the same region.
 - **Scripted customers.** Follow-up turns are fixed text. If a model's first reply makes
   the scripted follow-up nonsensical, that turn is not a fair test.
-- **Prices in `config/models.yaml` are 0.** CompactifAI's model catalog does not publish
-  them. Every cost figure reads $0 until you enter the prices on your contract.
+- **Prices in `config/models.yaml` are list prices on one date.** They were read from the
+  provider's public pricing page on 7 December 2026. Replace them with the prices on your
+  contract before relying on any cost figure.
